@@ -32,6 +32,8 @@ BRAIN_ROOTS = [
 
 # In-memory parse cache: path -> (mtime, size, graph_dict)
 _GRAPH_CACHE: dict[str, tuple[float, int, dict[str, Any]]] = {}
+# Per-transcript full token cache: path -> (mtime, size, (in_tok, cache_tok, out_tok))
+_TOKEN_CACHE: dict[str, tuple[float, int, tuple[int, int, int]]] = {}
 
 STOPWORDS = {
     "the", "and", "for", "that", "this", "with", "from", "into", "will", "should",
@@ -834,8 +836,65 @@ def get_step_detail(
     return {"error": f"Step {step_index} not found."}
 
 
+def _sum_transcript_tokens(path: str) -> tuple[int, int, int]:
+    """Sum every input, cache_read, and output token in a single transcript file."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return (0, 0, 0)
+    cached = _TOKEN_CACHE.get(path)
+    if cached and cached[0] == st.st_mtime and cached[1] == st.st_size:
+        return cached[2]
+    in_sum = 0
+    cache_sum = 0
+    out_sum = 0
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if "tokens" not in line:
+                    continue
+                obj = _parse_json_line(line)
+                if not obj:
+                    continue
+                in_sum += int(obj.get("input_tokens") or 0)
+                cache_sum += int(obj.get("cache_read_tokens") or 0)
+                out_sum += int(obj.get("output_tokens") or 0)
+    except OSError:
+        return (0, 0, 0)
+    totals = (in_sum, cache_sum, out_sum)
+    _TOKEN_CACHE[path] = (st.st_mtime, st.st_size, totals)
+    return totals
+
+
+def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, Any]:
+    """Aggregate tokens across every local Antigravity transcript on disk."""
+    total_in = 0
+    total_cache = 0
+    total_out = 0
+    seen_ids: set[str] = set()
+    for root in _get_brain_roots(extra_roots):
+        pattern = os.path.join(root, "*", ".system_generated", "logs", "transcript.jsonl")
+        for path in glob.glob(pattern):
+            conv_id = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(path))))
+            if conv_id in seen_ids:
+                continue
+            seen_ids.add(conv_id)
+            ti, tc, to = _sum_transcript_tokens(path)
+            total_in += ti
+            total_cache += tc
+            total_out += to
+    return {
+        "input": total_in,
+        "cache": total_cache,
+        "output": total_out,
+        "total": total_in + total_cache + total_out,
+        "conversations": len(seen_ids),
+    }
+
+
 def _snapshot(conv_id: str | None = None, extra_roots: list[str] | None = None) -> dict[str, Any]:
     conv, all_convs = _resolve_conversation(conv_id, extra_roots=extra_roots)
+    all_time = compute_all_time_tokens(extra_roots=extra_roots)
     summaries = [
         {
             "id": c["id"],
@@ -856,6 +915,7 @@ def _snapshot(conv_id: str | None = None, extra_roots: list[str] | None = None) 
             "edges": [],
             "maxStep": 0,
             "latestThinking": None,
+            "allTimeTokens": all_time,
             "stats": {
                 "neurons": 0,
                 "synapses": 0,
@@ -875,6 +935,7 @@ def _snapshot(conv_id: str | None = None, extra_roots: list[str] | None = None) 
     graph = build_graph(conv["path"], conv["id"])
     payload = dict(graph)
     payload["conversations"] = summaries
+    payload["allTimeTokens"] = all_time
     # Don't leak internal scratch keys
     stats = dict(payload["stats"])
     stats.pop("_hasRunningStep", None)

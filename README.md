@@ -1,6 +1,8 @@
 # Gemini Neural Map (Neural Brain)
 
-An interactive **3D synaptic neural visualizer** plugin for Google Antigravity. It turns Gemini's live reasoning stream, tool calls, subagents, touched files, and concept connections into a clean, pulsing 3D graph right inside the side pane or full-page view.
+An interactive **3D synaptic neural visualizer** plugin for Google Antigravity. It turns Gemini's live reasoning stream, tool calls, subagents, touched files, concept connections, and all-time token usage into a clean, pulsing 3D graph right inside the side pane or full-page view.
+
+🌐 **Website:** [https://y0usifl9.github.io/Neural-Brain/](https://y0usifl9.github.io/Neural-Brain/) *(enable GitHub Pages → Source: **GitHub Actions** in repo Settings)*
 
 > **Note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. Gemini Neural Map visualizes Gemini's **observable** reasoning steps, tool calls, subagents, touched files, and concepts from Antigravity's local `transcript.jsonl` / `transcript_full.jsonl` logs.
 
@@ -9,6 +11,7 @@ An interactive **3D synaptic neural visualizer** plugin for Google Antigravity. 
 - **Zero-dependency MCP App** — Pure Python 3 standard-library stdio server + single self-contained HTML/Canvas 3D renderer (no Node, no npm, no pip installs, no external CDNs).
 - **Instant Prompt Activation** — Auto-follows your latest active conversation and lights up a pulsing `Thinking…` neuron the moment a prompt or tool result lands.
 - **Signal-Absorption Flashes** — Every arriving synapse spark and live data update flashes the receiving neuron with a white-hot flare, scale pop, and double shockwave ring.
+- **All-Time Token Counter** — Sums every `input`, `cache_read`, and `output` token across all local Antigravity transcripts (cached per file for fast live polling), shown in the top bar and detailed in the `⋯` menu.
 - **5 Visual Themes** — Switch instantly from the `⋯` menu (or cycle with `◐`):
   - **Obsidian** (violet/cyan bioluminescent dark)
   - **Cyber** (emerald/lime matrix dark)
@@ -64,7 +67,10 @@ Neural-Brain/
 ├── assets/logo.svg              # Plugin icon
 ├── server/neural_mcp.py         # Zero-dependency Python 3 MCP server
 ├── ui/neural_map.html           # Self-contained 3D visualizer (MCP App)
-├── .github/workflows/validate.yml
+├── docs/index.html              # GitHub Pages landing site
+├── .github/workflows/
+│   ├── validate.yml             # CI manifest + MCP smoke test
+│   └── pages.yml                # Auto-deploys docs/ to GitHub Pages
 ├── SECURITY.md
 ├── LICENSE                      # MIT License
 └── README.md

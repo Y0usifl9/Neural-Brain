@@ -240,6 +240,41 @@
     font-variant-numeric: tabular-nums;
   }
   .pop-stats b { color: var(--text); font-weight: 600; }
+  .alltime-card {
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, 0.06);
+    border-radius: 10px;
+    padding: 7px 9px;
+  }
+  .alltime-total {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+  .alltime-sub {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 9.5px;
+    color: var(--text-mute);
+    font-variant-numeric: tabular-nums;
+  }
+  .top-tok-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--sans);
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 0 2px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .top-tok-btn:hover { color: var(--accent); }
 
   /* MINIMAL HOVER TOOLTIP */
   #tooltip {
@@ -438,6 +473,7 @@
     <span id="statusDot" class="status-dot demo"></span>
     <span class="brand-title">Neural Map</span>
     <span id="modeTag" class="mode-tag demo">DEMO</span>
+    <button id="topAllTimeBtn" class="top-tok-btn" title="All-time tokens across local transcripts (click for breakdown)">— tok</button>
   </div>
   <div class="actions glass">
     <button id="btnNames" class="btn" title="Show or hide neuron names">Names: Off</button>
@@ -479,10 +515,19 @@
     <button id="btnReset" class="btn">Reset</button>
     <button id="btnTheme" class="btn">◐ Next Theme</button>
   </div>
+  <div class="alltime-card">
+    <div class="pop-label" style="margin-bottom:2px"><span>All-Time Tokens</span><span id="allTimeConvs">0 chats</span></div>
+    <div id="allTimeTotal" class="alltime-total" title="Total tokens summed from local Antigravity transcripts">0</div>
+    <div class="alltime-sub">
+      <span>In <b id="allTimeIn">0</b></span>
+      <span>Cache <b id="allTimeCache">0</b></span>
+      <span>Out <b id="allTimeOut">0</b></span>
+    </div>
+  </div>
   <div class="pop-stats">
     <span><b id="statNeurons">0</b> neurons</span>
     <span><b id="statSynapses">0</b> synapses</span>
-    <span><b id="statTokens">0</b> tok</span>
+    <span><b id="statTokens">0</b> chat tok</span>
   </div>
 </div>
 
@@ -817,6 +862,7 @@
         isRunning: true,
         model: 'Gemini Helium High',
       },
+      allTimeTokens: null,
     };
   }
 
@@ -1169,6 +1215,28 @@
     document.getElementById('statSynapses').textContent = String(snap.stats?.synapses || 0);
     document.getElementById('statTokens').textContent = fmtNum((snap.stats?.inputTokens || 0) + (snap.stats?.outputTokens || 0));
 
+    // All-time token totals across every local Antigravity transcript
+    const at = snap.allTimeTokens;
+    const elTopTok = document.getElementById('topAllTimeBtn');
+    if (at && typeof at.total === 'number') {
+      const exact = at.total.toLocaleString();
+      elTopTok.textContent = `${fmtNum(at.total)} tok`;
+      elTopTok.title = `All-time local tokens: ${exact} (${at.conversations || 0} chats)`;
+      document.getElementById('allTimeTotal').textContent = exact;
+      document.getElementById('allTimeTotal').title = `All-time local tokens across ${at.conversations || 0} conversations (In + Cache + Out)`;
+      document.getElementById('allTimeIn').textContent = fmtNum(at.input || 0);
+      document.getElementById('allTimeCache').textContent = fmtNum(at.cache || 0);
+      document.getElementById('allTimeOut').textContent = fmtNum(at.output || 0);
+      document.getElementById('allTimeConvs').textContent = `${at.conversations || 0} chat${at.conversations === 1 ? '' : 's'}`;
+    } else {
+      elTopTok.textContent = isDemo ? 'demo' : '— tok';
+      document.getElementById('allTimeTotal').textContent = isDemo ? 'Demo mode' : '0';
+      document.getElementById('allTimeIn').textContent = '—';
+      document.getElementById('allTimeCache').textContent = '—';
+      document.getElementById('allTimeOut').textContent = '—';
+      document.getElementById('allTimeConvs').textContent = isDemo ? 'preview' : '0 chats';
+    }
+
     if (snap.conversations) updateConversationsDropdown(snap.conversations, snap.conversationId);
 
     const lt = snap.latestThinking;
@@ -1301,8 +1369,12 @@
     e.stopPropagation();
     popover.classList.toggle('open');
   };
+  document.getElementById('topAllTimeBtn').onclick = (e) => {
+    e.stopPropagation();
+    popover.classList.add('open');
+  };
   document.addEventListener('click', (e) => {
-    if (!popover.contains(e.target) && e.target.id !== 'btnMenu') popover.classList.remove('open');
+    if (!popover.contains(e.target) && e.target.id !== 'btnMenu' && e.target.id !== 'topAllTimeBtn') popover.classList.remove('open');
   });
 
   document.getElementById('btnNames').onclick = (e) => {

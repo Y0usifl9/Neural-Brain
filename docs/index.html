@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en" data-theme="obsidian">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Gemini Neural Map — 3D Reasoning Visualizer for Antigravity</title>
+<meta name="description" content="Interactive 3D synaptic visualizer that maps Gemini's live thinking stream, tool calls, files, concepts, and all-time token usage inside Google Antigravity." />
+<style>
+  :root {
+    --bg: #040712;
+    --bg-2: #080d22;
+    --surface: rgba(12, 18, 40, 0.72);
+    --surface-solid: #0b1128;
+    --border: rgba(148, 163, 255, 0.16);
+    --border-strong: rgba(192, 132, 252, 0.38);
+    --text: #eef2ff;
+    --text-dim: #9aa8cc;
+    --text-mute: #64749a;
+    --accent: #c084fc;
+    --accent-2: #38bdf8;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    background-image:
+      radial-gradient(circle at 20% 8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 42%),
+      radial-gradient(circle at 82% 24%, color-mix(in srgb, var(--accent-2) 14%, transparent), transparent 40%),
+      linear-gradient(180deg, var(--bg) 0%, var(--bg-2) 55%, var(--bg) 100%);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.55;
+    min-height: 100vh;
+  }
+  a { color: inherit; text-decoration: none; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 22px; }
+
+  /* NAV */
+  header {
+    position: sticky; top: 0; z-index: 40;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    background: color-mix(in srgb, var(--bg) 72%, transparent);
+    border-bottom: 1px solid var(--border);
+  }
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 60px; gap: 16px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+  .brand svg { width: 28px; height: 28px; flex-shrink: 0; }
+  .nav-links { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--text-dim); }
+  .nav-links a:hover { color: var(--text); }
+  .nav-cta {
+    padding: 7px 14px; border-radius: 999px;
+    border: 1px solid var(--border-strong);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--text) !important; font-weight: 600;
+  }
+
+  /* HERO */
+  .hero {
+    padding: 58px 0 36px;
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 32px;
+    align-items: center;
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--accent);
+    border: 1px solid var(--border-strong);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+    padding: 4px 11px; border-radius: 999px;
+    margin-bottom: 16px;
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #34d399; box-shadow: 0 0 10px #34d399;
+    animation: pulse 1.3s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.4); opacity: 0.6; } }
+  h1 {
+    font-size: clamp(34px, 5vw, 54px);
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+    margin: 0 0 16px;
+    font-weight: 800;
+  }
+  .grad {
+    background: linear-gradient(120deg, var(--text) 10%, var(--accent) 55%, var(--accent-2) 95%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .lead { font-size: 16px; color: var(--text-dim); margin: 0 0 24px; max-width: 500px; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 11px 18px; border-radius: 12px;
+    font-size: 13.5px; font-weight: 650; cursor: pointer;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    font-family: var(--sans);
+  }
+  .btn:hover { transform: translateY(-1px); border-color: var(--border-strong); }
+  .btn.primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    color: #050814;
+    border-color: transparent;
+  }
+  .meta-line { font-size: 12px; color: var(--text-mute); display: flex; flex-wrap: wrap; gap: 14px; }
+
+  /* INTERACTIVE 3D PREVIEW CARD */
+  .preview-card {
+    position: relative;
+    border-radius: 20px;
+    border: 1px solid var(--border-strong);
+    background: radial-gradient(circle at 50% 48%, color-mix(in srgb, var(--accent) 16%, var(--bg)), var(--bg) 72%);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+    overflow: hidden;
+    height: 390px;
+  }
+  #brainCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  #brainCanvas:active { cursor: grabbing; }
+  .pv-top {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    pointer-events: none; gap: 8px;
+  }
+  .pv-chip {
+    pointer-events: auto;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+    background: color-mix(in srgb, var(--surface-solid) 80%, transparent);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .pv-btn {
+    pointer-events: auto;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface-solid) 80%, transparent);
+    backdrop-filter: blur(12px);
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+    font-family: var(--sans);
+  }
+  .pv-btn:hover, .pv-btn.active { color: var(--text); border-color: var(--accent); }
+  .pv-bottom {
+    position: absolute; bottom: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none;
+  }
+  .theme-bar {
+    pointer-events: auto;
+    display: inline-flex; gap: 4px; padding: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface-solid) 82%, transparent);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+  }
+  .swatch-btn {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 2px solid transparent; cursor: pointer; padding: 0;
+    transition: transform 0.14s ease, border-color 0.14s ease;
+  }
+  .swatch-btn:hover { transform: scale(1.15); }
+  .swatch-btn.active { border-color: var(--text); transform: scale(1.1); }
+  .pv-hint { font-size: 10.5px; color: var(--text-mute); }
+
+  /* SECTIONS */
+  section { padding: 42px 0; }
+  .sec-title { font-size: 26px; font-weight: 750; letter-spacing: -0.02em; margin: 0 0 8px; }
+  .sec-sub { color: var(--text-dim); margin: 0 0 24px; font-size: 14.5px; max-width: 620px; }
+
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 20px;
+    backdrop-filter: blur(12px);
+  }
+  .card-num {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    color: var(--accent); margin-bottom: 8px;
+  }
+  .card h3 { font-size: 15.5px; margin: 0 0 6px; font-weight: 700; }
+  .card p { font-size: 13.5px; color: var(--text-dim); margin: 0; }
+
+  .callout {
+    border: 1px solid var(--border-strong);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+    border-radius: 16px;
+    padding: 18px 20px;
+    font-size: 13.5px;
+    color: var(--text-dim);
+  }
+  .callout strong { color: var(--text); }
+
+  /* INSTALL CODE BLOCKS */
+  .code-block {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--surface-solid);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    overflow-x: auto;
+    color: var(--text);
+  }
+  .copy-btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-dim);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 11px; font-weight: 600; cursor: pointer;
+    flex-shrink: 0; font-family: var(--sans);
+  }
+  .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+  .install-label { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-mute); margin: 16px 0 6px; }
+  .install-label:first-child { margin-top: 0; }
+
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 26px 0 40px;
+    margin-top: 24px;
+    font-size: 12.5px;
+    color: var(--text-mute);
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  footer a:hover { color: var(--text); }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-top: 32px; }
+    .grid-3 { grid-template-columns: 1fr; }
+    .grid-2 { grid-template-columns: 1fr; }
+    .nav-links a:not(.nav-cta) { display: none; }
+    .preview-card { height: 320px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap nav">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 128 128" fill="none">
+        <defs>
+          <radialGradient id="gCore" cx="50%" cy="46%" r="50%">
+            <stop offset="0%" stop-color="#f5d0fe"/><stop offset="55%" stop-color="#a855f7"/><stop offset="100%" stop-color="#38bdf8"/>
+          </radialGradient>
+        </defs>
+        <ellipse cx="64" cy="64" rx="46" ry="24" stroke="#818cf8" stroke-opacity="0.6" stroke-width="4" transform="rotate(-24 64 64)"/>
+        <path d="M64 64L32 38M64 64L96 40M64 64L26 78M64 64L98 84M64 64L62 22M64 64L62 104" stroke="#a78bfa" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="32" cy="38" r="9" fill="#38bdf8"/><circle cx="96" cy="40" r="9" fill="#e879f9"/>
+        <circle cx="26" cy="78" r="8" fill="#34d399"/><circle cx="98" cy="84" r="9" fill="#fb7185"/>
+        <circle cx="62" cy="22" r="8" fill="#818cf8"/><circle cx="62" cy="104" r="8" fill="#7df9ff"/>
+        <circle cx="64" cy="64" r="16" fill="url(#gCore)"/><circle cx="64" cy="64" r="7" fill="#fff"/>
+      </svg>
+      <span>Gemini Neural Map</span>
+    </a>
+    <nav class="nav-links">
+      <a href="#how">How it works</a>
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a class="nav-cta" href="https://github.com/Y0usifl9/Neural-Brain" target="_blank" rel="noopener">GitHub ↗</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- HERO -->
+  <section class="hero">
+    <div>
+      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v1.3</div>
+      <h1>Watch Gemini <span class="grad">think in 3D.</span></h1>
+      <p class="lead">
+        A zero-dependency Antigravity extension that renders Gemini's live reasoning stream, tool calls, files, concepts, and all-time token usage as a glowing, interactive 3D neural map.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="#install">Install Plugin</a>
+        <a class="btn" href="https://github.com/Y0usifl9/Neural-Brain" target="_blank" rel="noopener">View Source on GitHub</a>
+      </div>
+      <div class="meta-line">
+        <span>✓ Pure Python 3 stdlib</span>
+        <span>✓ Zero external CDNs</span>
+        <span>✓ 100% local &amp; read-only</span>
+        <span>✓ MIT License</span>
+      </div>
+    </div>
+
+    <div class="preview-card" aria-label="Interactive 3D neural map preview">
+      <canvas id="brainCanvas"></canvas>
+      <div class="pv-top">
+        <span class="pv-chip"><span class="dot"></span>Interactive 3D Preview</span>
+        <div style="display:flex;gap:6px">
+          <button id="pvNames" class="pv-btn">Names: Off</button>
+          <button id="pvPulse" class="pv-btn">Flash ⚡</button>
+        </div>
+      </div>
+      <div class="pv-bottom">
+        <div id="themeBar" class="theme-bar" title="Preview all 5 themes"></div>
+        <span class="pv-hint">Drag to orbit · Scroll to zoom</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS -->
+  <section id="how">
+    <h2 class="sec-title">How it works</h2>
+    <p class="sec-sub">Three tiny, local pieces—no build step, no npm, no pip packages, no cloud server.</p>
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-num">01 · OBSERVE</div>
+        <h3>Reads local transcripts</h3>
+        <p>Passively watches Antigravity's local <code>transcript.jsonl</code> and <code>transcript_full.jsonl</code> files with zero hook overhead on the agent loop.</p>
+      </div>
+      <div class="card">
+        <div class="card-num">02 · TRANSFORM</div>
+        <h3>Builds the synaptic graph</h3>
+        <p>A pure Python 3 stdio MCP server links prompts, thinking steps, tools, subagents, touched files, and shared concepts into a clean 3D graph and sums all-time tokens.</p>
+      </div>
+      <div class="card">
+        <div class="card-num">03 · VISUALIZE</div>
+        <h3>Renders inside Antigravity</h3>
+        <p>A self-contained HTML5 Canvas 3D engine runs inside the Antigravity side pane or full-page view using the official MCP Apps protocol.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features">
+    <h2 class="sec-title">Built to stay clean &amp; alive</h2>
+    <p class="sec-sub">Every visual cue maps directly to what Gemini is doing right now.</p>
+    <div class="grid-3">
+      <div class="card">
+        <h3>Signal-absorption flashes</h3>
+        <p>Every arriving axon spark and incoming data update flashes the receiving neuron with a white-hot flare, scale pop, and double shockwave ring.</p>
+      </div>
+      <div class="card">
+        <h3>Instant prompt activation</h3>
+        <p>Auto-follows your latest active conversation and lights up a pulsing <code>Thinking…</code> neuron the moment a prompt or tool result hits disk.</p>
+      </div>
+      <div class="card">
+        <h3>All-time token tracker</h3>
+        <p>Aggregates every <code>input</code>, <code>cache_read</code>, and <code>output</code> token across all local Antigravity transcripts with per-file caching.</p>
+      </div>
+      <div class="card">
+        <h3>5 live themes</h3>
+        <p>Switch between <strong>Obsidian</strong>, <strong>Cyber</strong>, <strong>Solar</strong>, <strong>Arctic</strong>, and <strong>Daylight</strong>—updating both the HUD and 3D palettes live.</p>
+      </div>
+      <div class="card">
+        <h3>Decluttered &amp; compact</h3>
+        <p>Slim top bar, collapsible <code>⋯</code> controls menu, dismissible Thinking bar, and <strong>Names off by default</strong> (hover or click to reveal).</p>
+      </div>
+      <div class="card">
+        <h3>Timeline replay &amp; inspector</h3>
+        <p>Replay real conversation milestones step-by-step with flashes, or click any neuron to read full untruncated thinking text and neighbors.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install">
+    <h2 class="sec-title">Install in seconds</h2>
+    <p class="sec-sub">Works out of the box on macOS, Linux, and Windows with Python 3.</p>
+    <div class="card">
+      <div class="install-label">Option 1 · Antigravity CLI</div>
+      <div class="code-block">
+        <code id="cmdCli">agy plugin install https://github.com/Y0usifl9/Neural-Brain</code>
+        <button class="copy-btn" data-copy="cmdCli">Copy</button>
+      </div>
+      <div class="install-label">Option 2 · Manual clone</div>
+      <div class="code-block">
+        <code id="cmdGit">git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/gemini-neural-map</code>
+        <button class="copy-btn" data-copy="cmdGit">Copy</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--text-mute);margin:14px 0 0">
+        Open it from the Antigravity side pane <strong>"+"</strong> menu (<strong>Neural Map</strong>), the left sidebar, or by asking Gemini to <em>"Open the 3D Gemini Neural Map"</em>.
+        On macOS GUI apps with a minimal <code>PATH</code>, replace <code>"python3"</code> in <code>mcp_config.json</code> with the output of <code>which python3</code>.
+      </p>
+    </div>
+  </section>
+
+  <!-- PRIVACY & HONESTY -->
+  <section>
+    <div class="callout">
+      <strong>Privacy &amp; transparency:</strong> Gemini Neural Map runs <strong>100% locally</strong> with zero outbound network requests, zero telemetry, and no external scripts. Google's internal neural-network weights and activations inside cloud servers are not exposed—this plugin visualizes Gemini's observable reasoning stream, tool calls, files, concepts, and token counts recorded in your local Antigravity transcripts.
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <span>© 2026 POLAN · MIT License</span>
+  <div style="display:flex;gap:16px">
+    <a href="https://github.com/Y0usifl9/Neural-Brain" target="_blank" rel="noopener">Repository</a>
+    <a href="https://github.com/Y0usifl9/Neural-Brain/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+    <a href="https://github.com/Y0usifl9/Neural-Brain/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+  </div>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const THEMES = {
+    obsidian: { bg: '#040712', bg2: '#080d22', surface: 'rgba(12,18,40,0.72)', solid: '#0b1128', text: '#eef2ff', dim: '#9aa8cc', mute: '#64749a', accent: '#c084fc', accent2: '#38bdf8', dark: true, swatch: '#c084fc', colors: ['#7df9ff', '#e879f9', '#38bdf8', '#34d399', '#818cf8', '#fb7185'] },
+    cyber:    { bg: '#030a07', bg2: '#071b12', surface: 'rgba(4,20,13,0.76)', solid: '#051910', text: '#ecfdf5', dim: '#86efac', mute: '#3f8a62', accent: '#4ade80', accent2: '#2dd4bf', dark: true, swatch: '#22c55e', colors: ['#bef264', '#22c55e', '#2dd4bf', '#14b8a6', '#84cc16', '#facc15'] },
+    solar:    { bg: '#100705', bg2: '#200d07', surface: 'rgba(28,12,8,0.78)', solid: '#210e09', text: '#fff7ed', dim: '#fdba74', mute: '#9a654a', accent: '#fb923c', accent2: '#facc15', dark: true, swatch: '#fb923c', colors: ['#fef08a', '#fb923c', '#facc15', '#fb7185', '#f59e0b', '#e879f9'] },
+    arctic:   { bg: '#030912', bg2: '#091a30', surface: 'rgba(7,19,36,0.78)', solid: '#08182e', text: '#f0f9ff', dim: '#93c5fd', mute: '#4b7aa3', accent: '#38bdf8', accent2: '#5eead4', dark: true, swatch: '#38bdf8', colors: ['#ffffff', '#38bdf8', '#818cf8', '#5eead4', '#60a5fa', '#f472b6'] },
+    daylight: { bg: '#eef2fb', bg2: '#dfe7f7', surface: 'rgba(255,255,255,0.82)', solid: '#ffffff', text: '#0f172a', dim: '#475569', mute: '#64748b', accent: '#7c3aed', accent2: '#2563eb', dark: false, swatch: '#7c3aed', colors: ['#0284c7', '#9333ea', '#2563eb', '#059669', '#4f46e5', '#e11d48'] },
+  };
+  let activeTheme = 'obsidian';
+  let showNames = false;
+
+  const themeBar = document.getElementById('themeBar');
+  function applyTheme(key) {
+    activeTheme = key;
+    const t = THEMES[key];
+    const r = document.documentElement.style;
+    r.setProperty('--bg', t.bg);
+    r.setProperty('--bg-2', t.bg2);
+    r.setProperty('--surface', t.surface);
+    r.setProperty('--surface-solid', t.solid);
+    r.setProperty('--text', t.text);
+    r.setProperty('--text-dim', t.dim);
+    r.setProperty('--text-mute', t.mute);
+    r.setProperty('--accent', t.accent);
+    r.setProperty('--accent-2', t.accent2);
+    r.setProperty('--border', t.dark ? 'rgba(148,163,255,0.18)' : 'rgba(71,85,135,0.18)');
+    r.setProperty('--border-strong', t.dark ? t.accent + '66' : t.accent + '55');
+    Array.from(themeBar.children).forEach((el) => el.classList.toggle('active', el.dataset.key === key));
+  }
+  Object.entries(THEMES).forEach(([k, v]) => {
+    const b = document.createElement('button');
+    b.className = 'swatch-btn' + (k === activeTheme ? ' active' : '');
+    b.dataset.key = k;
+    b.title = k[0].toUpperCase() + k.slice(1) + ' theme';
+    b.style.background = v.swatch;
+    b.onclick = () => applyTheme(k);
+    themeBar.appendChild(b);
+  });
+
+  // Copy buttons
+  document.querySelectorAll('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const text = document.getElementById(btn.dataset.copy).textContent;
+      navigator.clipboard?.writeText(text).catch(() => {});
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+    });
+  });
+
+  // Interactive 3D Neural Hero Canvas
+  const canvas = document.getElementById('brainCanvas');
+  const ctx = canvas.getContext('2d');
+  let w = 400, h = 360, dpr = Math.min(2, window.devicePixelRatio || 1);
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    w = Math.max(200, rect.width); h = Math.max(200, rect.height);
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(w * dpr); canvas.height = Math.floor(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize); resize();
+
+  const labels = ['Prompt', 'Thought #1', 'read_file', 'Thought #2', 'search_web', 'Thought #3', 'write_file', 'neural_mcp.py', 'neural_map.html', 'MCP Apps', '3D Cortex', 'Tokens', 'Subagent', 'Flash'];
+  const nodes = labels.map((label, i) => {
+    const ang = i * 2.39996;
+    const rad = i === 0 ? 12 : (i < 6 ? 78 : 138);
+    return {
+      id: i, label, ci: i % 6,
+      x: Math.cos(ang) * rad, y: (i === 0 ? -72 : Math.sin(ang * 1.6) * 68), z: Math.sin(ang) * rad,
+      r: i === 0 ? 9 : (i < 6 ? 7.2 : 5.6),
+      flash: 0, phase: i * 0.8,
+      sx: 0, sy: 0, sz: 0, sr: 6,
+    };
+  });
+  const edges = [
+    [0,1],[1,2],[1,3],[3,4],[3,5],[5,6],[5,12],
+    [0,10],[1,9],[2,7],[3,11],[4,9],[5,8],[6,8],[5,13],[12,13],[3,7],[1,11],
+  ].map(([a, b]) => ({ a, b }));
+  const pulses = [];
+  const ripples = [];
+
+  function triggerWave(idx = 0) {
+    nodes[idx].flash = 1.0;
+    ripples.push({ idx, t: 0 });
+    edges.forEach((e) => {
+      if (e.a === idx) pulses.push({ e, t: 0, speed: 1.3 + Math.random() * 0.4 });
+    });
+  }
+
+  document.getElementById('pvNames').onclick = (e) => {
+    showNames = !showNames;
+    e.currentTarget.textContent = showNames ? 'Names: On' : 'Names: Off';
+    e.currentTarget.classList.toggle('active', showNames);
+  };
+  document.getElementById('pvPulse').onclick = () => {
+    triggerWave(0);
+    setTimeout(() => triggerWave(1), 220);
+    setTimeout(() => triggerWave(3), 460);
+    setTimeout(() => triggerWave(5), 700);
+  };
+
+  let yaw = 0.5, pitch = 0.25, dist = 390, drag = false, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', (e) => { drag = true; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    yaw -= (e.clientX - lx) * 0.008;
+    pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - ly) * 0.008));
+    lx = e.clientX; ly = e.clientY;
+  });
+  canvas.addEventListener('pointerup', () => { drag = false; });
+  canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = Math.max(210, Math.min(620, dist * (e.deltaY > 0 ? 1.08 : 0.92))); }, { passive: false });
+
+  function proj(x, y, z) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const rx = x * cy - z * sy, rz1 = x * sy + z * cy;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const ry = y * cp - rz1 * sp, rz = y * sp + rz1 * cp + dist;
+    const sc = Math.min(w, h) * 0.95 / Math.max(40, rz);
+    return { x: w / 2 + rx * sc, y: h / 2 + ry * sc, z: rz, sc };
+  }
+
+  let last = performance.now(), timer = 0, waveIdx = 0;
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    if (!drag) yaw += dt * 0.26;
+    timer += dt;
+    if (timer > 0.95) { timer = 0; triggerWave(waveIdx % nodes.length); waveIdx++; }
+
+    const th = THEMES[activeTheme];
+    ctx.clearRect(0, 0, w, h);
+
+    nodes.forEach((n) => {
+      n.flash = Math.max(0, n.flash - dt * 1.45);
+      const p = proj(n.x, n.y + Math.sin(now * 0.0012 + n.phase) * 7, n.z);
+      n.sx = p.x; n.sy = p.y; n.sz = p.z;
+      n.sr = Math.max(2.6, n.r * p.sc * (1 + n.flash * 0.42));
+    });
+
+    ctx.save();
+    if (th.dark) ctx.globalCompositeOperation = 'lighter';
+    edges.forEach((e) => {
+      const a = nodes[e.a], b = nodes[e.b];
+      const f = Math.max(a.flash, b.flash);
+      ctx.strokeStyle = f > 0.35 ? (th.dark ? `rgba(255,255,255,${0.32 + f * 0.5})` : `rgba(15,23,42,${0.25 + f * 0.4})`) : (th.dark ? 'rgba(148,163,255,0.22)' : 'rgba(71,85,135,0.2)');
+      ctx.lineWidth = 1 + f * 1.2;
+      ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+    });
+
+    for (let i = pulses.length - 1; i >= 0; i--) {
+      const p = pulses[i]; p.t += dt * p.speed;
+      if (p.t >= 1) {
+        nodes[p.e.b].flash = 1.0;
+        ripples.push({ idx: p.e.b, t: 0 });
+        pulses.splice(i, 1); continue;
+      }
+      const a = nodes[p.e.a], b = nodes[p.e.b];
+      const px = a.sx + (b.sx - a.sx) * p.t, py = a.sy + (b.sy - a.sy) * p.t;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, 8);
+      g.addColorStop(0, '#fff'); g.addColorStop(0.45, th.accent); g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i]; rp.t += dt * 1.25;
+      if (rp.t >= 1) { ripples.splice(i, 1); continue; }
+      const n = nodes[rp.idx];
+      ctx.strokeStyle = th.colors[n.ci];
+      ctx.globalAlpha = (1 - rp.t) * 0.7;
+      ctx.lineWidth = 2 * (1 - rp.t);
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, n.sr * (1.2 + rp.t * 3.4), 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    const sorted = nodes.slice().sort((a, b) => b.sz - a.sz);
+    sorted.forEach((n) => {
+      const col = th.colors[n.ci];
+      ctx.save();
+      if (th.dark) ctx.globalCompositeOperation = 'lighter';
+      const hr = n.sr * (2.6 + n.flash * 2.2);
+      const hg = ctx.createRadialGradient(n.sx, n.sy, 1, n.sx, n.sy, hr);
+      hg.addColorStop(0, n.flash > 0.25 ? '#ffffff' : col);
+      hg.addColorStop(0.38, col + '99');
+      hg.addColorStop(1, 'transparent');
+      ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(n.sx, n.sy, hr, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = n.flash > 0.35 ? '#ffffff' : col;
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, n.sr, 0, Math.PI * 2); ctx.fill();
+
+      if (showNames) {
+        ctx.font = '600 10px ' + getComputedStyle(document.body).fontFamily;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = th.dark ? '#f1f5f9' : '#0f172a';
+        ctx.fillText(n.label, n.sx, n.sy + n.sr + 12);
+      }
+    });
+
+    requestAnimationFrame(loop);
+  }
+  applyTheme('obsidian');
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
