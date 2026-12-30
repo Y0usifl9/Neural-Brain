@@ -6,7 +6,7 @@
 
 **Interactive 3D synaptic visualizer for Google Antigravity.**
 
-Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time local token usage light up as a live 3D brain.
+Watch Gemini's live reasoning stream, tool calls, subagent trees, touched files, backtrack loops, cache efficiency, estimated cost, and all-time local token usage light up as a clean 3D brain—or retro 8-bit pixel connectome.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
 [![Version](https://img.shields.io/badge/Version-2.3.0-38bdf8?style=flat-square)](./CHANGELOG.md)
@@ -27,21 +27,30 @@ Watch Gemini's thinking stream, tool calls, subagents, touched files, concept li
 
 ---
 
-> **Transparency note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. **Neural Brain** visualizes Gemini's *observable* reasoning stream—thinking blocks, tool calls, subagents, touched files, shared concepts, and token counts—from Antigravity's local transcript logs. If local logs are absent or their layout changes, built-in **Demo Mode** keeps the visualizer usable.
+> **Transparency note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. **Neural Brain** visualizes Gemini's *observable* reasoning stream—thinking blocks, tool calls, subagent trees, touched files, shared concepts, and token counts—from Antigravity's local transcript logs. If local logs are absent or their layout changes, built-in **Demo Mode** keeps the visualizer usable.
 
 ## Features
 
-- **Crisp & retro Pixel modes** — Sculpted biological/geometric neurons (dendrite somas, hex prompts, tool chips, diamond files, ring concepts, orbital subagents) plus a toggleable **`Pixel: On / Off`** 8-bit connectome mode with Bresenham lines, pixel sprites, and CRT scanlines.
-- **Galaxy view** — View recent conversations as linked 3D clusters and click any hub to open it.
-- **Heatmap & Bottleneck filter** — Color/scale neurons by output tokens and step duration (`Heat`), or isolate failed/slow steps (`Errors`).
-- **All-time token tracker, estimated cost (`$`), daily & model charts** — Sums every `input`, `cache_read`, and `output` token across all local transcripts with editable $/1M rates, a 10-day bar chart, and a per-model breakdown.
-- **Live `tok/min` burn speedometer & Backtrack/Loop detection (`Loops`)** — Highlights fast token burn, repeatedly edited files, retried errors, and top token-burning files.
-- **Thinking Diff (`Compare Chats`) & Shareable Summary Card (`1200×630 PNG`)** — Compare any two conversations side-by-side or export a ready-to-share summary card.
-- **Cache Hit % meter, Loop/Cost Alerts & MD Report Export** — Live `% hit` pill + `context / 1M` bar, configurable `$`/loop alerts, and PR-ready `.md` reports saved to `~/Downloads/`.
-- **Cross-Chat Failure Digest, Open File in Side Pane & 2D Tree Layout** — Aggregate errors/loops/notes across chats, open touched files directly in Antigravity, toggle **3D ↔ 2D Tree** (`T`), **Follow Cam** (`F`), **Age-Fade** (`A`), and press **`?`** for shortcuts.
-- **Expandable Subagent Trees, Path/Regex Filter (`!exclude`), & Pinned Notes** — Expand spawned subagent transcripts in 3D, filter by regex, and pin golden notes onto any neuron.
-- **Export, sound, custom accent & Zen mode** — Download `PNG`/`JSON`, toggle opt-in Web Audio chimes/8-bit blips, pick any custom accent color with saved preferences, or press `H` / `Esc` for clean screenshot mode.
-- **5 live visual themes** — **Obsidian**, **Cyber**, **Solar**, **Arctic**, and **Daylight**.
+### Visual & 3D Engine
+- **Crisp & Retro Pixel Modes** — Sculpted scientific shapes (dendrite somas for thoughts, hex prompts, beveled tool chips, hollow diamond files, ring concepts, orbital subagents) plus a toggleable **`Pixel: On / Off`** 8-bit connectome with Bresenham lines, pixel sprites, square flash rings, and CRT scanlines.
+- **3D Orbit ↔ 2D Tree Layout (`T`)** — Switch smoothly between an interactive 3D connectome and a flat top-down layered DAG when debugging tangled tool chains.
+- **Signal-Absorption Flashes & Cinematic Follow (`F`)** — Every arriving spark and incoming data update flashes the target neuron with a sharp rim flare and expanding shockwave ring. Follow mode glides the camera toward newly firing steps automatically.
+- **5 Live Themes + Custom Accent** — Choose **Obsidian**, **Cyber**, **Solar**, **Arctic**, or **Daylight** from the dropdown menu, or pick any custom accent color (persisted locally).
+- **Galaxy View (`G`), Age-Fade (`A`), & Zen Mode (`H`)** — Orbit multiple recent chats linked by shared files/concepts, cool older steps with age-fade, or hide all HUD chrome for clean screenshots/GIFs.
+
+### Debugging, Cost & Analytics
+- **Always-Visible Timeline Scrubber & Focus Trail** — Scrub the chain of thought directly from the bottom dock with colored jump dots for Prompts, Subagents, Errors, and Pinned Notes (`‹` / `›` + `Space` replay).
+- **Backtrack / Loop Detection (`L`) & Alerts** — Automatically flags repeatedly edited files and errored/retried tools with amber warning rings, `LOOP / RETRY` badges, and configurable toast/chime alerts.
+- **All-Time Tokens, Estimated Cost (`$`), & Cache Hit %** — Sums every local `input`, `cache_read`, and `output` token across all transcripts with editable `$/1M` rates, a `context / 1M` meter, a live `tok/min` speedometer, a 10-day bar chart, per-model breakdown, and top attributed files.
+- **Cross-Chat Failure Digest & Pinned Notes** — Browse errors, backtrack loops, and custom pinned notes across recent local chats in one searchable modal with click-to-jump.
+- **Thinking Diff (`Compare Chats`)** — Compare any two conversations side-by-side for token deltas, errors/loops, duration, shared files, and thinking snippets.
+- **Expandable Subagent Trees & Open File in Side Pane** — Expand spawned subagent transcripts right inside the 3D graph, and click **`Open in Side Pane ↗`** on any File hub to open it directly in Antigravity.
+
+### Exports, Audio & Updates
+- **Exports saved to `~/Downloads/`** — One-click **1200×630 Shareable Summary Card PNG**, **3D Snapshot PNG**, **Graph JSON**, and PR-ready **Markdown Session Report (`.md`)**.
+- **Layered Web Audio Synth** — Opt-in (muted by default) soft glass chimes, marimba taps, harmonic pings, and cozy 8-bit micro-arpeggios in Pixel Mode.
+- **GitHub Auto-Updates** — Optional hourly version check against `plugin.json` (toggleable **`Auto: On / Off`**) with safe one-click **`Update Now`** that preserves customized `mcp_config.json` Python paths.
+- **Strictly Opt-In Anonymous Install Count** — Default **OFF**; asks once on first launch and sends a single zero-ID `+1` ping only if you tap **Yes, count me**.
 
 ## Install
 
@@ -51,7 +60,7 @@ Watch Gemini's thinking stream, tool calls, subagents, touched files, concept li
 agy plugin install https://github.com/Y0usifl9/Neural-Brain
 ```
 
-### Option 2 · Manual install
+### Option 2 · Manual clone
 
 ```bash
 git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/neural-brain
@@ -65,18 +74,22 @@ git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/
 - **Full page:** Open **Neural Brain** from the left sidebar.
 - **In chat:** Ask Gemini to *"Open Neural Brain for this conversation."*
 
-## Controls
+## Controls & Shortcuts
 
-| Action | Control |
+| Key / Action | Effect |
 | --- | --- |
-| Orbit 3D | Drag |
-| Pan | Shift-drag or right-drag |
-| Zoom | Scroll / pinch |
-| Reset camera | Double-click background (or `⋯` → `Reset`) |
-| Inspect neuron | Click neuron (or click bottom thinking bar) |
-| Hide / show names | `Names: Off / On` button |
-| Switch theme | `⋯` → theme swatches (or `◐ Next Theme`) |
-| Replay reasoning | `⋯` → `▶` timeline button |
+| Drag / Shift-drag / Scroll | Orbit 3D / Pan / Zoom |
+| Click neuron / Double-click bg | Inspect neuron / Reset camera |
+| `Space` | Play / pause Timeline Replay |
+| `P` | Toggle **Pixel Mode** |
+| `N` | Show / hide neuron names |
+| `T` | Toggle **3D Orbit ↔ 2D Tree** layout |
+| `F` | Toggle **Cinematic Follow** camera |
+| `G` | Toggle **Multi-Chat Galaxy** view |
+| `A` | Toggle **Age-Fade** coloring |
+| `L` / `E` | Toggle **Loops** / **Errors** filter |
+| `H` / `Esc` | Toggle / exit **Zen** screenshot mode |
+| `R` / `?` | Reset camera / Open shortcuts modal |
 
 ## Themes
 
@@ -97,23 +110,29 @@ Neural-Brain/
 │   └── preview.svg               # 3D UI preview banner
 ├── docs/
 │   ├── index.html                # GitHub Pages landing site
+│   ├── logo.svg / favicon.*      # Web & Apple touch icons
 │   └── .nojekyll                 # Bypass Jekyll processing
 ├── server/neural_mcp.py          # Zero-dependency Python 3 MCP server
 ├── ui/neural_map.html            # Self-contained 3D visualizer (MCP App)
 ├── .github/workflows/
 │   ├── validate.yml              # CI: manifests, SVGs & MCP smoke test
-│   └── pages.yml                 # Optional GitHub Pages Actions workflow
+│   ├── pages.yml                 # Optional GitHub Pages Actions workflow
+│   └── release.yml               # Auto-packages v* release archives
 ├── mcp_config.json               # Stdio MCP server config
 ├── plugin.json                   # Antigravity plugin manifest
 ├── CHANGELOG.md                  # Release history
-├── SECURITY.md                   # Local-only privacy policy
+├── SECURITY.md                   # Privacy & network disclosure
 ├── LICENSE                       # MIT License
 └── README.md
 ```
 
 ## Privacy & Security
 
-Neural Brain reads your local Antigravity transcripts **strictly on your machine** with zero telemetry. The only outbound request is an optional, toggleable hourly version check against `plugin.json` on GitHub (and downloading the release archive if you click **Update Now**). See [SECURITY.md](./SECURITY.md) for details.
+- All conversation transcripts stay **100% local and read-only**—zero prompts, tool outputs, or personal data ever leave your machine.
+- Optional hourly GitHub version check against `plugin.json` (toggleable **`Auto: On / Off`**).
+- Strictly opt-in (default **OFF**) zero-ID anonymous install counter asked once on first launch.
+
+See [SECURITY.md](./SECURITY.md) for full details.
 
 ## License
 

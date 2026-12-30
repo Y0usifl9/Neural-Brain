@@ -325,6 +325,7 @@
     <nav class="nav-links">
       <a href="#anatomy">Neurons</a>
       <a href="#features">Features</a>
+      <a href="#shortcuts">Shortcuts</a>
       <a href="#install">Install</a>
       <a class="nav-cta" href="https://github.com/Y0usifl9/Neural-Brain" target="_blank" rel="noopener">GitHub ↗</a>
     </nav>
@@ -338,7 +339,7 @@
       <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v2.3</div>
       <h1>Watch Gemini <span class="accent-text">think in 3D.</span></h1>
       <p class="lead">
-        A zero-dependency Antigravity extension that maps Gemini's live reasoning stream, tool calls, files, concepts, and all-time local token usage—in crisp vector geometry or retro pixel mode.
+        A zero-dependency Antigravity extension that maps Gemini's live reasoning stream, tool calls, subagent trees, backtrack loops, cache hit %, estimated cost, and all-time local tokens—in crisp vector geometry or retro pixel mode.
       </p>
       <div class="cta-row">
         <a class="btn primary" href="#install">Install Plugin</a>
@@ -347,9 +348,9 @@
       <div class="meta-line">
         <span>0 dependencies</span>
         <span>·</span>
-        <span>100% local</span>
+        <span>3D + 2D Tree</span>
         <span>·</span>
-        <span>5 themes</span>
+        <span>Pixel Mode</span>
         <span>·</span>
         <span>MIT</span>
       </div>
@@ -463,48 +464,62 @@
   <!-- FEATURES -->
   <section id="features">
     <h2 class="sec-title">Everything inside v2.3</h2>
-    <p class="sec-sub">Clean by default, tactile when Gemini is working.</p>
+    <p class="sec-sub">Organized into a sleek tabbed menu (<code>View</code> · <code>Stats</code> · <code>Tools</code>) so the canvas stays clean.</p>
     <div class="grid-3">
       <div class="card">
-        <h3>Crisp &amp; Pixel modes</h3>
-        <p>Toggle between sculpted biological/geometric vector nodes and a full retro pixel-art connectome with Bresenham lines, pixel sprites, and CRT scanlines.</p>
+        <h3>Crisp, Pixel &amp; 2D Tree modes</h3>
+        <p>Toggle sculpted biological/geometric nodes, retro 8-bit <strong>Pixel Mode</strong> (Bresenham lines + CRT scanlines), or a flat <strong>2D Tree</strong> DAG (<code>T</code>).</p>
       </div>
       <div class="card">
-        <h3>Incoming-signal flashes</h3>
-        <p>Every arriving spark and live data update flashes the target neuron with a sharp rim flare and expanding shockwave ring—round or square pixel.</p>
+        <h3>Flashes, Follow Cam &amp; Age-Fade</h3>
+        <p>Every arriving spark flashes the target neuron with shockwave rings. Turn on <strong>Follow</strong> (<code>F</code>) for hands-free gliding or <strong>Age</strong> (<code>A</code>) to cool older steps.</p>
       </div>
       <div class="card">
-        <h3>Instant prompt activation</h3>
-        <p>Auto-follows your latest active conversation and lights up a pulsing <code>Thinking…</code> neuron the moment a prompt or tool result lands.</p>
+        <h3>All-time tokens, cost &amp; cache %</h3>
+        <p>Tracks local <code>input</code>, <code>cache</code>, and <code>output</code> tokens with editable $/1M cost estimates, live <code>% hit</code> &amp; <code>context / 1M</code> meter, <code>tok/min</code> pill, daily &amp; model charts.</p>
       </div>
       <div class="card">
-        <h3>All-time tokens, cost &amp; models</h3>
-        <p>Sums every local <code>input</code>, <code>cache</code>, and <code>output</code> token with editable $/1M cost estimates, a daily bar chart, per-model breakdown, and a live <code>tok/min</code> speedometer.</p>
+        <h3>Backtrack loops &amp; live alerts</h3>
+        <p>Automatically flags repeatedly edited files and retried errors (<code>L</code>), attributes turn tokens per file, and triggers optional toast/chime alerts.</p>
       </div>
       <div class="card">
-        <h3>5 live themes</h3>
-        <p>Switch instantly between <strong>Obsidian</strong>, <strong>Cyber</strong>, <strong>Solar</strong>, <strong>Arctic</strong>, and <strong>Daylight</strong>—updating the HUD and 3D palettes together.</p>
+        <h3>Galaxy, Compare &amp; Failure Digest</h3>
+        <p>View recent chats as a linked 3D <strong>Galaxy</strong> (<code>G</code>), diff two chats side-by-side, or browse errors, loops, and pinned notes across chats.</p>
       </div>
       <div class="card">
-        <h3>Focus Trail scrubber &amp; bookmarks</h3>
-        <p>Scrub right from the slim bottom dock—spotlighting the exact nodes active before any mistake—and jump between prompts, errors, and subagents.</p>
+        <h3>Subagent trees &amp; Open in Pane</h3>
+        <p>Expand spawned subagent transcripts right inside the graph, filter with regex (<code>!exclude</code>), and click any File hub to open it inside Antigravity.</p>
       </div>
       <div class="card">
-        <h3>Backtrack loops &amp; per-file token burn</h3>
-        <p>Automatically flags repeatedly edited files and retried tools with <strong>Loops</strong>, and shows which files burned the most attributed turn tokens.</p>
+        <h3>Exports &amp; Shareable Cards</h3>
+        <p>Save <strong>1200×630 Summary Card PNGs</strong>, <strong>3D Snapshots</strong>, <strong>Graph JSON</strong>, and PR-ready <strong>Markdown Reports</strong> straight to <code>~/Downloads/</code>.</p>
       </div>
       <div class="card">
-        <h3>Galaxy view</h3>
-        <p>Zoom out to see multiple recent conversations as orbiting 3D clusters linked by shared files and concepts—click any hub to dive straight in.</p>
+        <h3>Musical Web Audio &amp; 5 themes</h3>
+        <p>Opt-in layered glass chimes (or cozy 8-bit micro-arpeggios in Pixel Mode), theme dropdown, custom accent picker, and saved local preferences.</p>
       </div>
       <div class="card">
-        <h3>Heatmap &amp; bottleneck filter</h3>
-        <p>Highlight slow steps and heavy token turns with <strong>Heat</strong>, or click <strong>Errors</strong> to isolate failures and retries instantly.</p>
+        <h3>Auto-updates &amp; opt-in count</h3>
+        <p>Optional hourly check against <code>plugin.json</code> with safe one-click <strong>Update Now</strong> (preserves custom Python path), plus a strictly opt-in zero-ID install prompt.</p>
       </div>
-      <div class="card">
-        <h3>Compare chats, cards, notes &amp; updates</h3>
-        <p>Diff two conversations side-by-side, export 1200×630 shareable PNG cards, expand subagent trees, pin notes, and get one-click GitHub auto-updates.</p>
-      </div>
+    </div>
+  </section>
+
+  <!-- SHORTCUTS -->
+  <section id="shortcuts" style="padding-top:12px">
+    <h2 class="sec-title">Keyboard shortcuts</h2>
+    <p class="sec-sub">Press <code>?</code> inside Neural Brain anytime to pull up this card.</p>
+    <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 18px;font-size:13px">
+      <div><code>Space</code> — Play / pause replay</div>
+      <div><code>P</code> — Retro Pixel Mode</div>
+      <div><code>N</code> — Show / hide names</div>
+      <div><code>T</code> — 3D Orbit ↔ 2D Tree</div>
+      <div><code>F</code> — Follow camera</div>
+      <div><code>G</code> — Multi-chat Galaxy</div>
+      <div><code>A</code> — Age-Fade coloring</div>
+      <div><code>L</code> / <code>E</code> — Loops / Errors</div>
+      <div><code>H</code> / <code>Esc</code> — Zen mode</div>
+      <div><code>R</code> / <code>?</code> — Reset / Cheatsheet</div>
     </div>
   </section>
 
@@ -533,7 +548,7 @@
   <!-- PRIVACY -->
   <section>
     <div class="callout">
-      <strong>Privacy &amp; transparency:</strong> The Neural Brain <strong>plugin</strong> keeps all transcripts <strong>100% local</strong> with zero telemetry and no external scripts. The only network request is an optional, toggleable check against <code>plugin.json</code> on GitHub for new releases (zero user data sent). Google's internal cloud neural-network weights are not exposed—this plugin visualizes Gemini's observable reasoning stream from local Antigravity logs.
+      <strong>Privacy &amp; transparency:</strong> All conversation transcripts stay <strong>100% local and read-only</strong>—zero prompts, outputs, or personal data ever leave your machine. Optional network calls are strictly limited to the toggleable GitHub release check (<code>plugin.json</code>) and the strictly opt-in, default-off, zero-ID anonymous install counter. Google's internal cloud neural-network weights are not exposed—Neural Brain visualizes Gemini's observable reasoning stream from local Antigravity logs.
     </div>
   </section>
 </main>
