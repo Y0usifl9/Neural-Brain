@@ -12,6 +12,7 @@ Watch Gemini's thinking stream, tool calls, subagents, touched files, concept li
 [![Version](https://img.shields.io/badge/Version-1.5.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
+[![Views](https://visitor-badge.laobi.icu/badge?page_id=Y0usifl9.Neural-Brain&left_text=views&left_color=1e293b&right_color=8b5cf6)](#)
 
 [Website](https://y0usifl9.github.io/Neural-Brain/) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Changelog](./CHANGELOG.md) · [Security](./SECURITY.md)
 
