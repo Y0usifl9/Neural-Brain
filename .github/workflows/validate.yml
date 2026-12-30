@@ -65,6 +65,8 @@ jobs:
           html = res[2]["result"]["contents"][0]["text"]
           assert 0 < len(html.encode("utf-8")) < 10 * 1024 * 1024
           at = res[3]["result"]["structuredContent"]["allTimeTokens"]
-          assert at == {"input": 3500, "cache": 3500, "output": 950, "total": 7950, "conversations": 2}, at
+          assert at["input"] == 3500 and at["cache"] == 3500 and at["output"] == 950, at
+          assert at["total"] == 7950 and at["conversations"] == 2, at
+          assert isinstance(at.get("daily"), list) and len(at["daily"]) == 1, at
           print("Validation passed:", pj["name"], pj["version"], at)
           EOF

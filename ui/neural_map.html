@@ -610,7 +610,7 @@
     <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy">Galaxy</button>
     <button id="btnHeat" class="btn" title="Color neurons by tokens & duration">Heat</button>
     <button id="btnErrors" class="btn" title="Highlight errors & slow bottlenecks">Errors</button>
-    <button id="btnSound" class="btn" title="Opt-in sound blips when neurons flash">Sound</button>
+    <button id="btnSound" class="btn" title="Opt-in sound blips when neurons flash">Sound: Off</button>
     <button id="btnZen" class="btn" title="Hide all UI for screenshots (H / Esc)">Zen</button>
     <button id="btnMode" class="btn">Live</button>
     <button id="btnTickerToggle" class="btn active">Thinking Bar</button>
@@ -1045,27 +1045,40 @@
   // ---------- Opt-in Web Audio Synth (muted by default) ----------
   let audioCtx = null;
   let lastBlipMs = 0;
-  function playBlip(node) {
-    if (!state.soundOn) return;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+  function playBlip(node, force = false) {
+    if (!state.soundOn && !force) return;
     const tnow = performance.now();
-    if (tnow - lastBlipMs < 130) return;
+    if (!force && tnow - lastBlipMs < 140) return;
     lastBlipMs = tnow;
     try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      const ac = ensureAudio();
+      if (!ac) return;
+      const now = ac.currentTime;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
       const notes = [392, 440, 523.25, 587.33, 659.25, 783.99];
       const base = notes[Math.abs((node?.stepIndex || 0) + (node?.type === 'thought' ? 2 : 0)) % notes.length];
-      osc.type = state.pixelMode ? 'square' : 'sine';
-      osc.frequency.setValueAtTime(base, audioCtx.currentTime);
-      if (state.pixelMode) osc.frequency.exponentialRampToValueAtTime(base * 1.4, audioCtx.currentTime + 0.055);
-      gain.gain.setValueAtTime(state.pixelMode ? 0.025 : 0.04, audioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (state.pixelMode ? 0.07 : 0.14));
+      osc.type = state.pixelMode ? 'square' : 'triangle';
+      osc.frequency.setValueAtTime(base, now);
+      if (state.pixelMode) osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.06);
+      else osc.frequency.exponentialRampToValueAtTime(base * 1.06, now + 0.14);
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(state.pixelMode ? 0.075 : 0.12, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (state.pixelMode ? 0.09 : 0.18));
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start();
-      osc.stop(audioCtx.currentTime + 0.16);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.2);
     } catch (_err) {}
   }
 
@@ -1114,7 +1127,8 @@
     }
     if (typeof p.soundOn === 'boolean') {
       state.soundOn = p.soundOn;
-      document.getElementById('btnSound')?.classList.toggle('active', p.soundOn);
+      const sb = document.getElementById('btnSound');
+      if (sb) { sb.textContent = p.soundOn ? 'Sound: On' : 'Sound: Off'; sb.classList.toggle('active', p.soundOn); }
     }
   }
   function persistPrefs() {
@@ -1633,7 +1647,7 @@
       return;
     }
     state.selectedId = id;
-    triggerFlash(n, 0.9, false);
+    triggerFlash(n, 0.9, false, true);
     document.body.classList.add('inspector-open');
     document.getElementById('popover').classList.remove('open');
 
@@ -1790,8 +1804,12 @@
   };
   document.getElementById('btnSound').onclick = (e) => {
     state.soundOn = !state.soundOn;
+    e.currentTarget.textContent = state.soundOn ? 'Sound: On' : 'Sound: Off';
     e.currentTarget.classList.toggle('active', state.soundOn);
-    if (state.soundOn) playBlip({ stepIndex: 2, type: 'thought' });
+    if (state.soundOn) {
+      ensureAudio();
+      playBlip({ stepIndex: 2, type: 'thought' }, true);
+    }
     persistPrefs();
   };
   function toggleZen(forceVal) {
@@ -1917,7 +1935,7 @@
     if (doFlash) {
       for (const n of state.nodesMap.values()) {
         if (Number(n.stepIndex ?? 0) === stepVal) {
-          triggerFlash(n, 1.0, true);
+          triggerFlash(n, 1.0, true, true);
           for (const e of state.edgesList) {
             if (e.source === n.id && state.pulses.length < 48) {
               state.pulses.push({ e, t: 0, speed: 1.45, color: '#ffffff', hot: true });
@@ -2190,7 +2208,7 @@
       if (p.t >= 1) {
         // Every arriving spark flashes the neuron that absorbed its info!
         const dst = state.nodesMap.get(p.e.target);
-        if (dst) triggerFlash(dst, p.hot ? 1.0 : 0.72, p.hot);
+        if (dst) triggerFlash(dst, p.hot ? 1.0 : 0.72, p.hot, p.hot);
         state.pulses.splice(i, 1);
       }
     }
@@ -2217,7 +2235,7 @@
         if (ordered.length) {
           const target = ordered[state.demoSeqIdx % ordered.length];
           state.demoSeqIdx++;
-          triggerFlash(target, 1.0, true);
+          triggerFlash(target, 1.0, true, true);
           for (const e of state.edgesList) {
             if (e.source === target.id && state.pulses.length < 44) {
               state.pulses.push({ e, t: 0, speed: 1.35, color: '#ffffff', hot: true });
