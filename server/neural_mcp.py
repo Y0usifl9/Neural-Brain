@@ -32,8 +32,39 @@ BRAIN_ROOTS = [
 
 # In-memory parse cache: path -> (mtime, size, graph_dict)
 _GRAPH_CACHE: dict[str, tuple[float, int, dict[str, Any]]] = {}
-# Per-transcript full token cache: path -> (mtime, size, (in_tok, cache_tok, out_tok))
-_TOKEN_CACHE: dict[str, tuple[float, int, tuple[int, int, int]]] = {}
+# Per-transcript full token cache: path -> (mtime, size, (in_tok, cache_tok, out_tok, by_day_dict))
+_TOKEN_CACHE: dict[str, tuple[float, int, tuple[int, int, int, dict[str, list[int]]]]] = {}
+
+_DATA_DIR = os.environ.get("PLUGIN_DATA") or os.path.join(os.path.expanduser("~"), ".config", "neural-brain")
+_PREFS_PATH = ""
+
+
+def _prefs_file() -> str:
+    return _PREFS_PATH or os.path.join(_DATA_DIR, "prefs.json")
+
+
+def load_prefs() -> dict[str, Any]:
+    try:
+        with open(_prefs_file(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
+    allowed = {"theme", "customAccent", "pixelMode", "showLabels", "heatmap", "soundOn", "autoOrbit", "showTicker"}
+    clean = {k: prefs[k] for k in allowed if k in prefs}
+    path = _prefs_file()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        current = load_prefs()
+        current.update(clean)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(current, f, indent=2)
+        return {"ok": True, "prefs": current}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc), "prefs": clean}
 
 STOPWORDS = {
     "the", "and", "for", "that", "this", "with", "from", "into", "will", "should",
@@ -407,6 +438,7 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
     has_running = False
     latest_thinking: dict[str, Any] | None = None
     last_step_at = ""
+    prev_step_ts = 0.0
     max_step_idx = 0
     title = "Conversation"
 
@@ -420,6 +452,13 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
         if created_at:
             last_step_at = created_at
         step_ts = _parse_iso(created_at)
+        duration_ms = 0
+        if step_ts and prev_step_ts and step_ts >= prev_step_ts:
+            delta = (step_ts - prev_step_ts) * 1000.0
+            if delta <= 300000:
+                duration_ms = int(round(delta))
+        if step_ts:
+            prev_step_ts = step_ts
         is_recent = (now - step_ts) < 12.0 if step_ts else (now - st.st_mtime) < 12.0
         is_firing = status == "RUNNING" or (is_recent and step_idx >= max_step_idx - 2)
         if status == "RUNNING":
@@ -490,6 +529,7 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                     "firing": is_firing,
                     "weight": round(1.5 + tok_scale * 0.7, 2),
                     "layer": 1,
+                    "durationMs": duration_ms,
                     "tokens": {"in": in_tok, "cache": ca_tok, "out": out_tok},
                     "preview": _truncate(t_text, 300),
                     "fullAvailable": bool(truncated_fields or len(t_text) > 290),
@@ -547,6 +587,7 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                     "status": status,
                     "firing": is_firing,
                     "weight": 1.85 if is_sub else 1.25,
+                    "durationMs": duration_ms,
                     "layer": 5 if is_sub else 2,
                     "preview": args_preview,
                     "fullAvailable": True,
@@ -836,18 +877,20 @@ def get_step_detail(
     return {"error": f"Step {step_index} not found."}
 
 
-def _sum_transcript_tokens(path: str) -> tuple[int, int, int]:
-    """Sum every input, cache_read, and output token in a single transcript file."""
+def _sum_transcript_tokens(path: str) -> tuple[int, int, int, dict[str, list[int]]]:
+    """Sum every input, cache_read, and output token (plus per-day buckets) in a transcript."""
     try:
         st = os.stat(path)
     except OSError:
-        return (0, 0, 0)
+        return (0, 0, 0, {})
     cached = _TOKEN_CACHE.get(path)
     if cached and cached[0] == st.st_mtime and cached[1] == st.st_size:
         return cached[2]
     in_sum = 0
     cache_sum = 0
     out_sum = 0
+    by_day: dict[str, list[int]] = {}
+    fallback_day = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d")
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             for line in f:
@@ -856,21 +899,35 @@ def _sum_transcript_tokens(path: str) -> tuple[int, int, int]:
                 obj = _parse_json_line(line)
                 if not obj:
                     continue
-                in_sum += int(obj.get("input_tokens") or 0)
-                cache_sum += int(obj.get("cache_read_tokens") or 0)
-                out_sum += int(obj.get("output_tokens") or 0)
+                ti = int(obj.get("input_tokens") or 0)
+                tc = int(obj.get("cache_read_tokens") or 0)
+                to = int(obj.get("output_tokens") or 0)
+                if ti or tc or to:
+                    in_sum += ti
+                    cache_sum += tc
+                    out_sum += to
+                    created = str(obj.get("created_at") or "")
+                    day = created[:10] if len(created) >= 10 and created[4] == "-" else fallback_day
+                    bucket = by_day.get(day)
+                    if bucket is None:
+                        by_day[day] = [ti, tc, to]
+                    else:
+                        bucket[0] += ti
+                        bucket[1] += tc
+                        bucket[2] += to
     except OSError:
-        return (0, 0, 0)
-    totals = (in_sum, cache_sum, out_sum)
+        return (0, 0, 0, {})
+    totals = (in_sum, cache_sum, out_sum, by_day)
     _TOKEN_CACHE[path] = (st.st_mtime, st.st_size, totals)
     return totals
 
 
 def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, Any]:
-    """Aggregate tokens across every local Antigravity transcript on disk."""
+    """Aggregate tokens and daily history across every local Antigravity transcript."""
     total_in = 0
     total_cache = 0
     total_out = 0
+    daily_map: dict[str, list[int]] = {}
     seen_ids: set[str] = set()
     for root in _get_brain_roots(extra_roots):
         pattern = os.path.join(root, "*", ".system_generated", "logs", "transcript.jsonl")
@@ -879,16 +936,171 @@ def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, A
             if conv_id in seen_ids:
                 continue
             seen_ids.add(conv_id)
-            ti, tc, to = _sum_transcript_tokens(path)
+            ti, tc, to, by_day = _sum_transcript_tokens(path)
             total_in += ti
             total_cache += tc
             total_out += to
+            for day, vals in by_day.items():
+                b = daily_map.get(day)
+                if b is None:
+                    daily_map[day] = [vals[0], vals[1], vals[2]]
+                else:
+                    b[0] += vals[0]
+                    b[1] += vals[1]
+                    b[2] += vals[2]
+    daily = [
+        {
+            "date": day,
+            "input": vals[0],
+            "cache": vals[1],
+            "output": vals[2],
+            "total": vals[0] + vals[1] + vals[2],
+        }
+        for day, vals in sorted(daily_map.items())[-10:]
+    ]
     return {
         "input": total_in,
         "cache": total_cache,
         "output": total_out,
         "total": total_in + total_cache + total_out,
         "conversations": len(seen_ids),
+        "daily": daily,
+    }
+
+
+def build_galaxy_state(extra_roots: list[str] | None = None, max_convs: int = 8) -> dict[str, Any]:
+    """Combine multiple recent conversations into a 3D multi-cluster galaxy graph."""
+    convs = list_conversations(extra_roots=extra_roots, limit=max_convs)
+    all_time = compute_all_time_tokens(extra_roots=extra_roots)
+    if not convs:
+        return {
+            "mode": "galaxy",
+            "conversationId": "galaxy",
+            "title": "Conversation Galaxy",
+            "conversations": [],
+            "nodes": [],
+            "edges": [],
+            "maxStep": 0,
+            "stepList": [],
+            "allTimeTokens": all_time,
+            "latestThinking": None,
+            "stats": {
+                "neurons": 0, "synapses": 0, "thoughts": 0, "tools": 0,
+                "files": 0, "concepts": 0, "subagents": 0,
+                "inputTokens": 0, "cacheTokens": 0, "outputTokens": 0,
+                "isRunning": False, "model": "Gemini",
+            },
+        }
+
+    nodes: list[dict[str, Any]] = []
+    edges: list[dict[str, Any]] = []
+    hub_ids: dict[str, str] = {}
+    shared_links: dict[str, list[str]] = collections.defaultdict(list)
+    total_in = total_cache = total_out = thoughts = tools = 0
+    any_running = False
+
+    for cidx, c in enumerate(convs):
+        g = build_graph(c["path"], c["id"], max_steps=36)
+        cid = c["id"]
+        hub_id = f"galaxy-hub-{cid}"
+        hub_ids[cid] = hub_id
+        s = g["stats"]
+        total_in += s.get("inputTokens", 0)
+        total_cache += s.get("cacheTokens", 0)
+        total_out += s.get("outputTokens", 0)
+        thoughts += s.get("thoughts", 0)
+        tools += s.get("tools", 0)
+        if s.get("isRunning"):
+            any_running = True
+
+        nodes.append({
+            "id": hub_id,
+            "label": _truncate(c["title"], 24),
+            "type": "prompt",
+            "category": "user",
+            "stepIndex": cidx,
+            "status": "RUNNING" if s.get("isRunning") else "DONE",
+            "firing": bool(s.get("isRunning")),
+            "weight": 2.4,
+            "layer": 0,
+            "clusterId": cid,
+            "clusterIndex": cidx,
+            "tokens": {"in": s.get("inputTokens", 0), "cache": s.get("cacheTokens", 0), "out": s.get("outputTokens", 0)},
+            "preview": f"{s.get('neurons', 0)} neurons · {s.get('thoughts', 0)} thoughts · {s.get('tools', 0)} tools (click to open chat)",
+            "fullAvailable": False,
+        })
+
+        # Keep up to 7 key nodes per conversation cluster for clean airy spacing
+        kept = [n for n in g["nodes"] if n["type"] in ("thought", "subagent", "file", "concept")][:7]
+        for n in kept:
+            gid = f"{cid}:{n['id']}"
+            copy_n = dict(n)
+            copy_n["id"] = gid
+            copy_n["clusterId"] = cid
+            copy_n["clusterIndex"] = cidx
+            copy_n["stepIndex"] = cidx
+            copy_n["weight"] = min(1.7, n.get("weight", 1.1))
+            copy_n["fullAvailable"] = False
+            nodes.append(copy_n)
+            edges.append({
+                "source": hub_id,
+                "target": gid,
+                "kind": "flow" if n["type"] == "thought" else ("spawn" if n["type"] == "subagent" else "touch"),
+                "strength": 0.55,
+                "stepIndex": cidx,
+                "active": bool(n.get("firing")),
+            })
+            if n["type"] in ("file", "concept"):
+                shared_links[n["label"].lower()].append(gid)
+
+    # Link shared files/concepts across different conversations!
+    for label, gids in shared_links.items():
+        if len(gids) < 2:
+            continue
+        for i in range(1, min(len(gids), 5)):
+            edges.append({
+                "source": gids[0],
+                "target": gids[i],
+                "kind": "touch",
+                "strength": 0.35,
+                "stepIndex": i,
+                "active": False,
+            })
+
+    summaries = [
+        {"id": c["id"], "title": c["title"], "mtime": c["mtime"], "ageSeconds": c["ageSeconds"], "isActive": c["isActive"]}
+        for c in convs
+    ]
+    return {
+        "mode": "galaxy",
+        "conversationId": "galaxy",
+        "title": f"Galaxy ({len(convs)} chats)",
+        "conversations": summaries,
+        "nodes": nodes,
+        "edges": edges,
+        "maxStep": max(0, len(convs) - 1),
+        "stepList": list(range(len(convs))),
+        "allTimeTokens": all_time,
+        "latestThinking": {
+            "nodeId": nodes[0]["id"] if nodes else None,
+            "stepIndex": 0,
+            "text": f"Showing {len(convs)} recent conversations as connected 3D clusters. Click any hub to jump in.",
+            "firing": any_running,
+        },
+        "stats": {
+            "neurons": len(nodes),
+            "synapses": len(edges),
+            "thoughts": thoughts,
+            "tools": tools,
+            "files": sum(1 for n in nodes if n["type"] == "file"),
+            "concepts": sum(1 for n in nodes if n["type"] == "concept"),
+            "subagents": sum(1 for n in nodes if n["type"] == "subagent"),
+            "inputTokens": total_in,
+            "cacheTokens": total_cache,
+            "outputTokens": total_out,
+            "isRunning": any_running,
+            "model": "Galaxy",
+        },
     }
 
 
@@ -1012,6 +1224,48 @@ TOOLS = [
             "ui": {"visibility": ["app"]},
         },
     },
+    {
+        "name": "get_galaxy_state",
+        "title": "Get multi-conversation galaxy state",
+        "description": "Fetch recent conversations combined into a 3D multi-cluster galaxy graph.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+    {
+        "name": "get_prefs",
+        "title": "Load user preferences",
+        "description": "Load saved visualizer preferences (theme, custom accent, pixel mode, names, heatmap, sound).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+    {
+        "name": "save_prefs",
+        "title": "Save user preferences",
+        "description": "Persist visualizer preferences locally.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "prefs": {"type": "object"},
+            },
+            "required": ["prefs"],
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
 ]
 
 
@@ -1043,7 +1297,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "1.4.0",
+                        "version": "1.5.0",
                     },
                 },
             }
@@ -1158,6 +1412,38 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                 }
 
+            if tname == "get_galaxy_state":
+                gal = build_galaxy_state(extra_roots=extra_roots)
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f"Galaxy: {gal['stats']['neurons']} neurons"}],
+                        "structuredContent": gal,
+                    },
+                }
+
+            if tname == "get_prefs":
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": "Loaded preferences"}],
+                        "structuredContent": {"prefs": load_prefs()},
+                    },
+                }
+
+            if tname == "save_prefs":
+                res = save_prefs(targs.get("prefs") or {})
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": "Saved preferences"}],
+                        "structuredContent": res,
+                    },
+                }
+
             return {
                 "jsonrpc": "2.0",
                 "id": req_id,
@@ -1179,10 +1465,14 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
 
 
 def main() -> None:
+    global _PREFS_PATH
     parser = argparse.ArgumentParser(description="Neural Brain MCP Server")
     parser.add_argument("--brain_dir", action="append", default=[], help="Extra brain directory to scan")
+    parser.add_argument("--data_dir", default="", help="Optional persistent directory for saved UI preferences")
     args = parser.parse_args()
     extra_roots = [os.path.expanduser(p) for p in args.brain_dir]
+    if args.data_dir:
+        _PREFS_PATH = os.path.join(os.path.expanduser(args.data_dir), "prefs.json")
 
     _log(f"Started (html={DEFAULT_HTML})")
     for line in sys.stdin:

@@ -252,6 +252,69 @@
     border-color: var(--accent);
     background: rgba(148, 163, 184, 0.14);
   }
+  .accent-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 5px;
+    font-size: 10px;
+    color: var(--text-mute);
+  }
+  .accent-row input[type="color"] {
+    width: 22px; height: 18px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .bm-track {
+    position: relative;
+    height: 7px;
+    margin: 2px 0 -2px;
+  }
+  .bm-dot {
+    position: absolute;
+    top: 1px;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    transform: translateX(-50%);
+    cursor: pointer;
+    border: none;
+    padding: 0;
+  }
+  .tok-chart {
+    width: 100%;
+    height: 36px;
+    display: block;
+    margin-top: 6px;
+  }
+  /* Screenshot / Zen Mode */
+  body.zen-mode .topbar,
+  body.zen-mode .popover,
+  body.zen-mode .ticker,
+  body.zen-mode .inspector,
+  body.zen-mode .replay-chip,
+  body.zen-mode #tooltip {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  .zen-exit {
+    position: fixed;
+    top: 10px; right: 10px;
+    z-index: 40;
+    display: none;
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    opacity: 0.25;
+    transition: opacity 0.16s ease;
+  }
+  body.zen-mode .zen-exit { display: inline-flex; align-items: center; gap: 5px; }
+  body.zen-mode .zen-exit:hover { opacity: 1; }
   .swatch { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 7px currentColor; flex-shrink: 0; }
   .timeline-row { display: flex; align-items: center; gap: 6px; }
   .timeline-row input[type="range"] { flex: 1; height: 3px; accent-color: var(--accent); cursor: pointer; }
@@ -525,21 +588,36 @@
     <div id="filterGrid" class="filter-grid"></div>
   </div>
   <div>
-    <div class="pop-label">Theme</div>
+    <div class="pop-label">Theme &amp; Custom Accent</div>
     <div id="themeSwatches" class="theme-swatches"></div>
+    <div class="accent-row">
+      <input id="accentPicker" type="color" value="#c084fc" title="Pick custom accent color" />
+      <span>Custom accent</span>
+      <button id="btnClearAccent" class="btn" style="padding:1px 6px;font-size:9.5px;margin-left:auto" title="Reset theme accent">↺</button>
+    </div>
   </div>
   <div>
-    <div class="pop-label"><span>Timeline</span><span id="timeMeta">Step 0 / 0</span></div>
+    <div class="pop-label"><span>Timeline &amp; Bookmarks</span><span id="timeMeta">Step 0 / 0</span></div>
+    <div id="bmTrack" class="bm-track" title="Key moments: Prompts (cyan), Subagents (rose), Errors (red)"></div>
     <div class="timeline-row">
+      <button id="btnPrevBm" class="btn" style="border:1px solid var(--border);padding:3px 5px" title="Previous bookmark">‹</button>
       <button id="btnReplay" class="btn" style="border:1px solid var(--border)">▶</button>
       <input id="timeSlider" type="range" min="0" max="1" value="1" step="1" />
+      <button id="btnNextBm" class="btn" style="border:1px solid var(--border);padding:3px 5px" title="Next bookmark">›</button>
     </div>
   </div>
   <div class="pop-row">
+    <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy">Galaxy</button>
+    <button id="btnHeat" class="btn" title="Color neurons by tokens & duration">Heat</button>
+    <button id="btnErrors" class="btn" title="Highlight errors & slow bottlenecks">Errors</button>
+    <button id="btnSound" class="btn" title="Opt-in sound blips when neurons flash">Sound</button>
+    <button id="btnZen" class="btn" title="Hide all UI for screenshots (H / Esc)">Zen</button>
     <button id="btnMode" class="btn">Live</button>
     <button id="btnTickerToggle" class="btn active">Thinking Bar</button>
+    <button id="btnExportPng" class="btn" title="Download 3D PNG snapshot">PNG</button>
+    <button id="btnExportJson" class="btn" title="Download graph JSON">JSON</button>
     <button id="btnReset" class="btn">Reset</button>
-    <button id="btnTheme" class="btn">◐ Next Theme</button>
+    <button id="btnTheme" class="btn">◐ Theme</button>
   </div>
   <div class="alltime-card">
     <div class="pop-label" style="margin-bottom:2px"><span>All-Time Tokens</span><span id="allTimeConvs">0 chats</span></div>
@@ -549,6 +627,7 @@
       <span>Cache <b id="allTimeCache">0</b></span>
       <span>Out <b id="allTimeOut">0</b></span>
     </div>
+    <svg id="tokChart" class="tok-chart" viewBox="0 0 220 36" preserveAspectRatio="none" aria-label="Daily token usage chart"></svg>
   </div>
   <div class="pop-stats">
     <span><b id="statNeurons">0</b> neurons</span>
@@ -556,6 +635,9 @@
     <span><b id="statTokens">0</b> chat tok</span>
   </div>
 </div>
+
+<!-- Zen / Screenshot Mode Exit Pill -->
+<button id="btnExitZen" class="zen-exit glass" title="Exit Zen Mode (Esc or H)">Exit Zen</button>
 
 <!-- Floating Replay Indicator -->
 <div id="replayChip" class="replay-chip glass">
@@ -759,15 +841,49 @@
     return THEMES[state.theme] || THEMES.obsidian;
   }
 
-  function applyTheme(name) {
+  function applyTheme(name, persist = true) {
     const key = THEMES[name] ? name : 'obsidian';
     state.theme = key;
     const th = THEMES[key];
     document.documentElement.setAttribute('data-theme', th.isDark ? 'dark' : 'light');
     const root = document.documentElement.style;
     for (const [k, v] of Object.entries(th.vars)) root.setProperty(k, v);
+    if (state.customAccent) {
+      root.setProperty('--accent', state.customAccent);
+      root.setProperty('--border-bright', state.customAccent + '66');
+      const pk = document.getElementById('accentPicker');
+      if (pk) pk.value = state.customAccent;
+    } else {
+      const pk = document.getElementById('accentPicker');
+      if (pk) pk.value = th.swatch;
+    }
     renderThemeSwatches();
     if (state.snapshot) updateHUD(state.snapshot);
+    if (persist) persistPrefs();
+  }
+
+  function heatColor(ratio) {
+    // Cool cyan -> emerald -> amber -> crimson-white
+    const t = Math.max(0, Math.min(1, ratio));
+    if (t < 0.35) return '#38bdf8';
+    if (t < 0.65) return '#34d399';
+    if (t < 0.85) return '#fb923c';
+    return '#f43f5e';
+  }
+
+  function nodeHeat(n) {
+    const tok = n.tokens?.out || 0;
+    const dur = n.durationMs || 0;
+    const maxT = state.maxOutTok || 1;
+    const maxD = state.maxDurMs || 1;
+    return Math.min(1, Math.max(tok / maxT, dur / maxD));
+  }
+
+  function isBottleneck(n) {
+    if (n.status === 'ERROR') return true;
+    if ((n.durationMs || 0) >= 8000) return true;
+    if (n.type === 'thought' && (n.tokens?.out || 0) >= Math.max(600, (state.maxOutTok || 0) * 0.65)) return true;
+    return false;
   }
 
   function renderThemeSwatches() {
@@ -801,7 +917,9 @@
 
   function nodeColor(n) {
     if (n.status === 'ERROR') return '#f43f5e';
+    if (state.heatmap) return heatColor(nodeHeat(n));
     const th = currentTheme();
+    if (state.customAccent && (n.type === 'thought' || n.category === 'think')) return state.customAccent;
     return th.cats[n.category] || typeColor(n.type);
   }
   function hexToRgb(hex) {
@@ -892,9 +1010,135 @@
     };
   }
 
+  function buildDemoGalaxy() {
+    const clusters = [
+      { id: 'd1', title: 'Build Neural Brain', running: true },
+      { id: 'd2', title: 'Fix Auth Refresh', running: false },
+      { id: 'd3', title: 'Optimize Shaders', running: false },
+      { id: 'd4', title: 'Write Unit Tests', running: false },
+    ];
+    const nodes = [], edges = [];
+    clusters.forEach((c, ci) => {
+      const hid = `galaxy-hub-${c.id}`;
+      nodes.push({ id: hid, label: c.title, type: 'prompt', category: 'user', stepIndex: ci, clusterIndex: ci, clusterId: c.id, status: c.running ? 'RUNNING' : 'DONE', firing: c.running, weight: 2.3, layer: 0, preview: 'Demo cluster (click to inspect)' });
+      ['thought', 'tool', 'file', 'concept'].forEach((t, ti) => {
+        const id = `${c.id}-${t}`;
+        nodes.push({ id, label: t === 'file' ? 'neural_map.html' : (t === 'concept' ? 'MCP Apps' : `${t} #${ci + 1}`), type: t, category: t === 'thought' ? 'think' : (t === 'tool' ? 'read' : t), stepIndex: ci, clusterIndex: ci, clusterId: c.id, status: 'DONE', firing: c.running && ti === 0, weight: 1.3, layer: ti + 1, preview: `${t} in ${c.title}` });
+        edges.push({ source: hid, target: id, kind: t === 'thought' ? 'flow' : 'touch', strength: 0.6, stepIndex: ci, active: c.running });
+      });
+    });
+    edges.push({ source: 'd1-file', target: 'd3-file', kind: 'touch', strength: 0.35, stepIndex: 2, active: false });
+    edges.push({ source: 'd1-concept', target: 'd2-concept', kind: 'touch', strength: 0.35, stepIndex: 1, active: false });
+    edges.push({ source: 'd2-concept', target: 'd4-concept', kind: 'touch', strength: 0.35, stepIndex: 3, active: false });
+    return {
+      mode: 'galaxy', conversationId: 'galaxy', title: 'Demo Galaxy (4 chats)', conversations: [],
+      nodes, edges, maxStep: 3, stepList: [0, 1, 2, 3],
+      allTimeTokens: { input: 245000, cache: 890000, output: 64000, total: 1199000, conversations: 4, daily: [
+        { date: 'Day 1', total: 140000 }, { date: 'Day 2', total: 220000 }, { date: 'Day 3', total: 195000 },
+        { date: 'Day 4', total: 310000 }, { date: 'Day 5', total: 334000 },
+      ]},
+      latestThinking: { nodeId: 'galaxy-hub-d1', stepIndex: 0, text: 'Demo Galaxy view: 4 conversations linked by shared files and concepts.', firing: true },
+      stats: { neurons: nodes.length, synapses: edges.length, thoughts: 4, tools: 4, files: 4, concepts: 4, subagents: 0, inputTokens: 245000, cacheTokens: 890000, outputTokens: 64000, isRunning: true, model: 'Galaxy' },
+    };
+  }
+
+  // ---------- Opt-in Web Audio Synth (muted by default) ----------
+  let audioCtx = null;
+  let lastBlipMs = 0;
+  function playBlip(node) {
+    if (!state.soundOn) return;
+    const tnow = performance.now();
+    if (tnow - lastBlipMs < 130) return;
+    lastBlipMs = tnow;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const notes = [392, 440, 523.25, 587.33, 659.25, 783.99];
+      const base = notes[Math.abs((node?.stepIndex || 0) + (node?.type === 'thought' ? 2 : 0)) % notes.length];
+      osc.type = state.pixelMode ? 'square' : 'sine';
+      osc.frequency.setValueAtTime(base, audioCtx.currentTime);
+      if (state.pixelMode) osc.frequency.exponentialRampToValueAtTime(base * 1.4, audioCtx.currentTime + 0.055);
+      gain.gain.setValueAtTime(state.pixelMode ? 0.025 : 0.04, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + (state.pixelMode ? 0.07 : 0.14));
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.16);
+    } catch (_err) {}
+  }
+
+  // ---------- Saved Preferences (MCP server tool + localStorage fallback) ----------
+  let prefsSaveTimer = null;
+  function getPrefsPayload() {
+    return {
+      theme: state.theme,
+      customAccent: state.customAccent || '',
+      pixelMode: Boolean(state.pixelMode),
+      showLabels: Boolean(state.showLabels),
+      heatmap: Boolean(state.heatmap),
+      soundOn: Boolean(state.soundOn),
+      autoOrbit: Boolean(state.autoOrbit),
+      showTicker: Boolean(state.showTicker),
+    };
+  }
+  function applyLoadedPrefs(p) {
+    if (!p || typeof p !== 'object') return;
+    if (typeof p.customAccent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.customAccent)) state.customAccent = p.customAccent;
+    if (typeof p.theme === 'string' && THEMES[p.theme]) applyTheme(p.theme, false);
+    if (typeof p.pixelMode === 'boolean') {
+      state.pixelMode = p.pixelMode;
+      const b = document.getElementById('btnPixel');
+      if (b) { b.textContent = p.pixelMode ? 'Pixel: On' : 'Pixel: Off'; b.classList.toggle('active', p.pixelMode); }
+      document.body.classList.toggle('pixel-mode', p.pixelMode);
+    }
+    if (typeof p.showLabels === 'boolean') {
+      state.showLabels = p.showLabels;
+      const b = document.getElementById('btnNames');
+      if (b) { b.textContent = p.showLabels ? 'Names: On' : 'Names: Off'; b.classList.toggle('active', p.showLabels); }
+      document.body.classList.toggle('names-hidden', !p.showLabels);
+    }
+    if (typeof p.heatmap === 'boolean') {
+      state.heatmap = p.heatmap;
+      document.getElementById('btnHeat')?.classList.toggle('active', p.heatmap);
+    }
+    if (typeof p.autoOrbit === 'boolean') {
+      state.autoOrbit = p.autoOrbit;
+      document.getElementById('btnOrbit')?.classList.toggle('active', p.autoOrbit);
+    }
+    if (typeof p.showTicker === 'boolean') {
+      state.showTicker = p.showTicker;
+      document.getElementById('btnTickerToggle')?.classList.toggle('active', p.showTicker);
+      document.body.classList.toggle('ticker-hidden', !p.showTicker);
+    }
+    if (typeof p.soundOn === 'boolean') {
+      state.soundOn = p.soundOn;
+      document.getElementById('btnSound')?.classList.toggle('active', p.soundOn);
+    }
+  }
+  function persistPrefs() {
+    const payload = getPrefsPayload();
+    try { localStorage.setItem('neural_brain_prefs', JSON.stringify(payload)); } catch (_e) {}
+    if (!state.hostHasTools) return;
+    if (prefsSaveTimer) clearTimeout(prefsSaveTimer);
+    prefsSaveTimer = setTimeout(() => {
+      bridge.callTool('save_prefs', { prefs: payload }).catch(() => {});
+    }, 250);
+  }
+
   // ---------- App State ----------
   const state = {
     mode: 'auto',
+    galaxyMode: false,
+    heatmap: false,
+    errorsOnly: false,
+    soundOn: false,
+    customAccent: '',
+    zenMode: false,
+    maxOutTok: 1,
+    maxDurMs: 1,
+    bookmarks: [],
     hostConnected: false,
     hostHasTools: false,
     conversationId: null,
@@ -948,9 +1192,10 @@
     });
   }
 
-  function triggerFlash(node, intensity = 1.0, doubleRing = false) {
+  function triggerFlash(node, intensity = 1.0, doubleRing = false, withSound = false) {
     if (!node) return;
     node.flash = Math.max(node.flash || 0, intensity);
+    if (withSound) playBlip(node);
     const col = nodeColor(node);
     if (state.ripples.length < 28) {
       state.ripples.push({ id: node.id, t: 0, speed: 1.35, color: col, maxR: 4.4 });
@@ -989,7 +1234,7 @@
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '1.4.0' },
+          appInfo: { name: 'Neural Brain', version: '1.5.0' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -999,6 +1244,9 @@
         this.notify('ui/notifications/initialized', {});
         if (state.hostHasTools) {
           this.startPolling();
+          bridge.callTool('get_prefs', {}).then((r) => {
+            if (r?.prefs) applyLoadedPrefs(r.prefs);
+          }).catch(() => {});
           setTimeout(() => {
             if (!state.snapshot || state.snapshot.mode === 'demo') pollState();
           }, 220);
@@ -1074,6 +1322,14 @@
     if (!state.hostHasTools || state.polling) return;
     state.polling = true;
     try {
+      if (state.galaxyMode) {
+        const gal = await bridge.callTool('get_galaxy_state', {});
+        if (gal && Array.isArray(gal.nodes)) {
+          if (gal.nodes.length > 0) applySnapshot(gal, state.snapshot?.mode !== 'galaxy');
+          else applySnapshot(buildDemoGalaxy(), state.snapshot?.mode !== 'galaxy');
+        }
+        return;
+      }
       // Auto-follow latest active conversation unless user manually pinned one
       const args = (!state.followLatest && state.conversationId) ? { conversation_id: state.conversationId } : {};
       const snap = await bridge.callTool('get_neural_state', args);
@@ -1099,6 +1355,14 @@
 
   // ---------- Graph Diffing & Activation Flashes ----------
   function initialPosForNode(n, idx, total) {
+    if (n.clusterIndex !== undefined && state.snapshot?.mode === 'galaxy') {
+      const ca = n.clusterIndex * 2.15;
+      const cr = 185;
+      const cx = Math.cos(ca) * cr, cz = Math.sin(ca) * cr, cy = ((n.clusterIndex % 3) - 1) * 70;
+      if (n.layer === 0) return { x: cx, y: cy, z: cz };
+      const la = idx * 2.39996;
+      return { x: cx + Math.cos(la) * 58, y: cy + Math.sin(la * 1.4) * 44, z: cz + Math.sin(la) * 58 };
+    }
     const angle = idx * 2.3999632 + (n.stepIndex || 0) * 0.48;
     let radius = 150;
     let y = 0;
@@ -1153,7 +1417,7 @@
           (raw.resultPreview && raw.resultPreview !== existing.resultPreview);
         Object.assign(existing, raw);
         if (gotInfo) {
-          triggerFlash(existing, 1.0, true);
+          triggerFlash(existing, 1.0, true, true);
           flashedInbound.push(existing.id);
         }
       } else {
@@ -1169,7 +1433,7 @@
         };
         state.nodesMap.set(raw.id, node);
         if (!doReset || raw.firing) {
-          triggerFlash(node, 1.0, true);
+          triggerFlash(node, 1.0, true, !doReset);
           flashedInbound.push(node.id);
         }
       }
@@ -1186,10 +1450,42 @@
     // Send visible white-hot sparks straight into every neuron that just received info!
     for (const nid of flashedInbound) fireInboundSparks(nid);
 
+    // Recompute normalization bounds for Heatmap & collect Timeline Bookmarks
+    let maxT = 1, maxD = 1;
+    const bmMap = new Map();
+    for (const n of state.nodesMap.values()) {
+      if ((n.tokens?.out || 0) > maxT) maxT = n.tokens.out;
+      if ((n.durationMs || 0) > maxD) maxD = n.durationMs;
+      const si = Number(n.stepIndex ?? 0);
+      if (n.status === 'ERROR') bmMap.set(si, '#f43f5e');
+      else if (n.type === 'subagent' && !bmMap.has(si)) bmMap.set(si, '#fb7185');
+      else if (n.type === 'prompt' && !bmMap.has(si)) bmMap.set(si, '#7df9ff');
+    }
+    state.maxOutTok = maxT;
+    state.maxDurMs = maxD;
+
     // Build sorted list of actual step indices present so Replay never hits blank gaps
     const stepSet = new Set();
     for (const n of state.nodesMap.values()) stepSet.add(Number(n.stepIndex ?? 0));
     state.stepList = Array.from(stepSet).sort((a, b) => a - b);
+    state.bookmarks = [];
+    const bmTrack = document.getElementById('bmTrack');
+    if (bmTrack) {
+      bmTrack.innerHTML = '';
+      const denom = Math.max(1, state.stepList.length - 1);
+      state.stepList.forEach((sv, idx) => {
+        const col = bmMap.get(sv);
+        if (!col) return;
+        state.bookmarks.push(idx);
+        const dot = document.createElement('button');
+        dot.className = 'bm-dot';
+        dot.style.left = `${(idx / denom) * 100}%`;
+        dot.style.background = col;
+        dot.title = `Jump to milestone #${idx + 1}`;
+        dot.onclick = () => { stopReplay(false); revealMilestone(idx, true); };
+        bmTrack.appendChild(dot);
+      });
+    }
 
     const slider = document.getElementById('timeSlider');
     const maxIdx = Math.max(0, state.stepList.length - 1);
@@ -1255,6 +1551,7 @@
       document.getElementById('allTimeCache').textContent = fmtNum(at.cache || 0);
       document.getElementById('allTimeOut').textContent = fmtNum(at.output || 0);
       document.getElementById('allTimeConvs').textContent = `${at.conversations || 0} chat${at.conversations === 1 ? '' : 's'}`;
+      renderTokenChart(at.daily || []);
     } else {
       elTopTok.textContent = isDemo ? 'demo' : '— tok';
       document.getElementById('allTimeTotal').textContent = isDemo ? 'Demo mode' : '0';
@@ -1262,6 +1559,7 @@
       document.getElementById('allTimeCache').textContent = '—';
       document.getElementById('allTimeOut').textContent = '—';
       document.getElementById('allTimeConvs').textContent = isDemo ? 'preview' : '0 chats';
+      renderTokenChart([]);
     }
 
     if (snap.conversations) updateConversationsDropdown(snap.conversations, snap.conversationId);
@@ -1286,6 +1584,28 @@
     }
   }
 
+  function renderTokenChart(daily) {
+    const svg = document.getElementById('tokChart');
+    if (!svg) return;
+    if (!Array.isArray(daily) || !daily.length) {
+      svg.innerHTML = '';
+      svg.style.display = 'none';
+      return;
+    }
+    svg.style.display = 'block';
+    const maxV = Math.max(1, ...daily.map((d) => d.total || 0));
+    const W = 220, H = 36, pad = 2;
+    const bw = Math.max(4, (W - pad * (daily.length + 1)) / daily.length);
+    const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#c084fc';
+    svg.innerHTML = daily.map((d, i) => {
+      const bh = Math.max(3, Math.round(((d.total || 0) / maxV) * (H - 4)));
+      const x = pad + i * (bw + pad);
+      const y = H - bh;
+      const op = i === daily.length - 1 ? '0.98' : '0.48';
+      return `<rect x="${x.toFixed(1)}" y="${y}" width="${bw.toFixed(1)}" height="${bh}" rx="2" fill="${acc}" fill-opacity="${op}"><title>${escapeHtml(d.date)}: ${(d.total || 0).toLocaleString()} tok</title></rect>`;
+    }).join('');
+  }
+
   function updateTimelineMeta() {
     const total = state.stepList.length;
     const cur = total === 0 ? 0 : (state.maxVisibleStep === Infinity ? total : Math.min(total, state.replayCursor + 1));
@@ -1302,6 +1622,16 @@
       return;
     }
     const n = state.nodesMap.get(id);
+    // In Galaxy view, clicking a conversation hub jumps right into that chat!
+    if (state.galaxyMode && n.clusterId && n.layer === 0 && n.id.startsWith('galaxy-hub-')) {
+      state.galaxyMode = false;
+      document.getElementById('btnGalaxy')?.classList.remove('active');
+      state.followLatest = false;
+      state.conversationId = n.clusterId;
+      state.mode = 'live';
+      if (state.hostHasTools) pollState();
+      return;
+    }
     state.selectedId = id;
     triggerFlash(n, 0.9, false);
     document.body.classList.add('inspector-open');
@@ -1335,6 +1665,7 @@
     document.getElementById('inspTags').innerHTML = `
       <span class="pill-badge" style="color:${col};border-color:${col}55;background:${col}1f">${escapeHtml(meta.label)}</span>
       ${n.firing ? '<span class="pill-badge" style="color:var(--live);border-color:var(--live)">ACTIVE</span>' : ''}
+      ${n.durationMs ? `<span class="pill-badge">${(n.durationMs / 1000).toFixed(1)}s</span>` : ''}
       <span class="pill-badge">Step ${n.stepIndex ?? 0}</span>
     `;
     document.getElementById('inspTitle').textContent = n.label;
@@ -1409,27 +1740,116 @@
     e.currentTarget.textContent = state.pixelMode ? 'Pixel: On' : 'Pixel: Off';
     e.currentTarget.classList.toggle('active', state.pixelMode);
     document.body.classList.toggle('pixel-mode', state.pixelMode);
+    persistPrefs();
   };
   document.getElementById('btnNames').onclick = (e) => {
     state.showLabels = !state.showLabels;
     e.currentTarget.textContent = state.showLabels ? 'Names: On' : 'Names: Off';
     e.currentTarget.classList.toggle('active', state.showLabels);
     document.body.classList.toggle('names-hidden', !state.showLabels);
+    persistPrefs();
   };
   document.getElementById('btnOrbit').onclick = (e) => {
     state.autoOrbit = !state.autoOrbit;
     e.currentTarget.classList.toggle('active', state.autoOrbit);
+    persistPrefs();
   };
   document.getElementById('btnTickerToggle').onclick = (e) => {
     state.showTicker = !state.showTicker;
     e.currentTarget.classList.toggle('active', state.showTicker);
     document.body.classList.toggle('ticker-hidden', !state.showTicker);
+    persistPrefs();
   };
   document.getElementById('btnHideTicker').onclick = (e) => {
     e.stopPropagation();
     state.showTicker = false;
     document.getElementById('btnTickerToggle').classList.remove('active');
     document.body.classList.add('ticker-hidden');
+    persistPrefs();
+  };
+  document.getElementById('btnGalaxy').onclick = (e) => {
+    state.galaxyMode = !state.galaxyMode;
+    e.currentTarget.classList.toggle('active', state.galaxyMode);
+    popover.classList.remove('open');
+    if (state.galaxyMode) {
+      if (state.hostHasTools && state.mode !== 'demo') pollState();
+      else applySnapshot(buildDemoGalaxy(), true);
+    } else {
+      if (state.hostHasTools && state.mode !== 'demo') pollState();
+      else applySnapshot(buildDemoSnapshot(), true);
+    }
+  };
+  document.getElementById('btnHeat').onclick = (e) => {
+    state.heatmap = !state.heatmap;
+    e.currentTarget.classList.toggle('active', state.heatmap);
+    persistPrefs();
+  };
+  document.getElementById('btnErrors').onclick = (e) => {
+    state.errorsOnly = !state.errorsOnly;
+    e.currentTarget.classList.toggle('active', state.errorsOnly);
+  };
+  document.getElementById('btnSound').onclick = (e) => {
+    state.soundOn = !state.soundOn;
+    e.currentTarget.classList.toggle('active', state.soundOn);
+    if (state.soundOn) playBlip({ stepIndex: 2, type: 'thought' });
+    persistPrefs();
+  };
+  function toggleZen(forceVal) {
+    state.zenMode = typeof forceVal === 'boolean' ? forceVal : !state.zenMode;
+    document.body.classList.toggle('zen-mode', state.zenMode);
+    if (state.zenMode) popover.classList.remove('open');
+  }
+  document.getElementById('btnZen').onclick = () => toggleZen(true);
+  document.getElementById('btnExitZen').onclick = () => toggleZen(false);
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+    if (e.key === 'Escape' && state.zenMode) toggleZen(false);
+    else if ((e.key === 'h' || e.key === 'H')) toggleZen();
+  });
+  document.getElementById('accentPicker').oninput = (e) => {
+    state.customAccent = e.target.value;
+    applyTheme(state.theme, true);
+  };
+  document.getElementById('btnClearAccent').onclick = () => {
+    state.customAccent = '';
+    applyTheme(state.theme, true);
+  };
+  document.getElementById('btnExportPng').onclick = () => {
+    const out = document.createElement('canvas');
+    out.width = canvas.width;
+    out.height = canvas.height;
+    const octx = out.getContext('2d');
+    octx.fillStyle = currentTheme().vars['--bg'] || '#050814';
+    octx.fillRect(0, 0, out.width, out.height);
+    octx.drawImage(canvas, 0, 0);
+    const a = document.createElement('a');
+    a.download = `neural-brain-${Date.now()}.png`;
+    a.href = out.toDataURL('image/png');
+    a.click();
+  };
+  document.getElementById('btnExportJson').onclick = () => {
+    if (!state.snapshot) return;
+    const blob = new Blob([JSON.stringify(state.snapshot, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = `neural-brain-${state.snapshot.conversationId || 'graph'}.json`;
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  document.getElementById('btnPrevBm').onclick = () => {
+    if (!state.bookmarks.length) return;
+    stopReplay(false);
+    const cur = state.replayCursor;
+    const prev = [...state.bookmarks].reverse().find((b) => b < cur);
+    revealMilestone(prev !== undefined ? prev : state.bookmarks[state.bookmarks.length - 1], true);
+  };
+  document.getElementById('btnNextBm').onclick = () => {
+    if (!state.bookmarks.length) return;
+    stopReplay(false);
+    const cur = state.replayCursor;
+    const next = state.bookmarks.find((b) => b > cur);
+    revealMilestone(next !== undefined ? next : state.bookmarks[0], true);
   };
   document.getElementById('btnReset').onclick = () => {
     state.cam.targetYaw = 0.55;
@@ -1893,11 +2313,23 @@
 
     const q = state.search;
     const projectedNodes = [];
+    const bottleneckSet = new Set();
+    if (state.errorsOnly) {
+      for (const n of state.nodesMap.values()) {
+        if (isBottleneck(n)) {
+          bottleneckSet.add(n.id);
+          for (const e of state.edgesList) {
+            if (e.target === n.id) bottleneckSet.add(e.source);
+          }
+        }
+      }
+    }
     for (const n of state.nodesMap.values()) {
       const stepOk = (n.stepIndex ?? 0) <= state.maxVisibleStep;
       const filterOk = state.activeFilter === 'all' || n.type === state.activeFilter;
       n.visible = stepOk;
       n.dimmed = !filterOk || (focusId && !egoSet.has(n.id));
+      if (state.errorsOnly && !bottleneckSet.has(n.id)) n.dimmed = true;
       n.searchMatch = Boolean(q && ((n.label || '').toLowerCase().includes(q) || (n.preview || '').toLowerCase().includes(q)));
       if (q && !n.searchMatch) n.dimmed = true;
 
@@ -1905,7 +2337,8 @@
       n.sx = p.x; n.sy = p.y; n.sz = p.z; n.scale = p.scale;
       const flashPop = 1 + (n.flash || 0) * 0.34;
       const firingPulse = n.firing ? 1 + 0.12 * Math.sin(state.time * 7.5 + n.pulsePhase) : 1;
-      const baseR = (4.2 + Math.min(6.8, (n.weight || 1.2) * 2.4)) * n.birth * firingPulse * flashPop;
+      const heatBoost = state.heatmap ? (0.85 + nodeHeat(n) * 0.72) : 1;
+      const baseR = (4.2 + Math.min(6.8, (n.weight || 1.2) * 2.4)) * n.birth * firingPulse * flashPop * heatBoost;
       n.sr = Math.max(2.6, Math.min(24, baseR * p.scale));
       if (!p.behind && stepOk) projectedNodes.push(n);
     }
@@ -2299,7 +2732,11 @@
     requestAnimationFrame(render);
   }
 
-  applyTheme('obsidian');
+  applyTheme('obsidian', false);
+  try {
+    const saved = localStorage.getItem('neural_brain_prefs');
+    if (saved) applyLoadedPrefs(JSON.parse(saved));
+  } catch (_e) {}
   requestAnimationFrame(render);
   bridge.init();
 })();

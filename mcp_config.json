@@ -2,7 +2,7 @@
   "mcpServers": {
     "neural_brain": {
       "command": "python3",
-      "args": ["-u", "${PLUGIN_ROOT}/server/neural_mcp.py"]
+      "args": ["-u", "${PLUGIN_ROOT}/server/neural_mcp.py", "--data_dir=${PLUGIN_DATA}"]
     }
   }
 }

@@ -9,7 +9,7 @@
 Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time local token usage light up as a live 3D brain.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
-[![Version](https://img.shields.io/badge/Version-1.4.0-38bdf8?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-1.5.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
 
@@ -27,15 +27,13 @@ Watch Gemini's thinking stream, tool calls, subagents, touched files, concept li
 
 ## Features
 
-- **Zero-dependency MCP App** — Pure Python 3 stdlib stdio server + single self-contained HTML5 Canvas 3D renderer. No Node, no npm, no pip packages, and no external CDNs.
-- **Instant prompt activation** — Auto-follows your latest active conversation and lights up a pulsing `Thinking…` neuron as soon as a prompt or tool result hits disk.
-- **Signal-absorption flashes** — Every arriving synapse spark and live data update flashes the receiving neuron with a white-hot flare, scale pop, and double shockwave ring.
-- **All-time token tracker** — Aggregates every `input`, `cache_read`, and `output` token across all local Antigravity transcripts (cached per file for fast polling), shown in the top bar and detailed inside `⋯`.
-- **5 live visual themes** — **Obsidian**, **Cyber**, **Solar**, **Arctic**, and **Daylight** update both the glass HUD and the 3D palette in real time.
-- **Decluttered & compact** — Slim top bar, collapsible `⋯` menu, dismissible thinking bar, and **`Names: Off` by default** (hover or click to reveal details).
-- **Timeline replay** — Step through real conversation milestones with flashes and traveling action-potential sparks.
-- **Full thinking inspector** — Click any neuron to read untruncated thinking text, token footprint (`In / Cache / Out`), tool arguments/results, and clickable connected neighbors.
-- **Built-in Demo Mode** — Preview immediately even without local transcripts or standalone in a browser.
+- **Crisp & retro Pixel modes** — Sculpted biological/geometric neurons (dendrite somas, hex prompts, tool chips, diamond files, ring concepts, orbital subagents) plus a toggleable **`Pixel: On / Off`** 8-bit connectome mode with Bresenham lines, pixel sprites, and CRT scanlines.
+- **Galaxy view** — View recent conversations as linked 3D clusters and click any hub to open it.
+- **Heatmap & Bottleneck filter** — Color/scale neurons by output tokens and step duration (`Heat`), or isolate failed/slow steps (`Errors`).
+- **All-time token tracker & daily chart** — Sums every `input`, `cache_read`, and `output` token across all local Antigravity transcripts with an inline daily bar chart.
+- **Timeline replay & bookmarks** — Step through real milestones with colored jump dots for prompts, subagents, and errors (`‹` / `›`).
+- **Export, sound, custom accent & Zen mode** — Download `PNG`/`JSON`, toggle opt-in Web Audio chimes/8-bit blips, pick any custom accent color with saved preferences, or press `H` / `Esc` for clean screenshot mode.
+- **5 live visual themes** — **Obsidian**, **Cyber**, **Solar**, **Arctic**, and **Daylight**.
 
 ## Install
 
