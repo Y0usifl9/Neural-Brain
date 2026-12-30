@@ -68,6 +68,31 @@
     box-shadow: var(--shadow);
   }
 
+  /* Subtle CRT scanlines only when Pixel Mode is active */
+  body.pixel-mode::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 6;
+    background: repeating-linear-gradient(
+      0deg,
+      rgba(0, 0, 0, 0.11) 0px,
+      rgba(0, 0, 0, 0.11) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  }
+  body.pixel-mode #stage {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  body.pixel-mode,
+  body.pixel-mode button,
+  body.pixel-mode .ticker-text {
+    font-family: var(--mono);
+  }
+
   /* SLIM TOP BAR */
   .topbar {
     position: fixed;
@@ -476,6 +501,7 @@
     <button id="topAllTimeBtn" class="top-tok-btn" title="All-time tokens across local transcripts (click for breakdown)">— tok</button>
   </div>
   <div class="actions glass">
+    <button id="btnPixel" class="btn" title="Toggle retro pixelated neuron mode">Pixel: Off</button>
     <button id="btnNames" class="btn" title="Show or hide neuron names">Names: Off</button>
     <button id="btnOrbit" class="btn active" title="Toggle auto-orbit">Orbit</button>
     <button id="btnMenu" class="btn icon" title="Controls, filters & timeline">⋯</button>
@@ -878,6 +904,7 @@
     activeFilter: 'all',
     search: '',
     showLabels: false, // HIDDEN by default for a clean uncluttered 3D brain
+    pixelMode: false,
     autoOrbit: true,
     showTicker: true,
     selectedId: null,
@@ -1377,6 +1404,12 @@
     if (!popover.contains(e.target) && e.target.id !== 'btnMenu' && e.target.id !== 'topAllTimeBtn') popover.classList.remove('open');
   });
 
+  document.getElementById('btnPixel').onclick = (e) => {
+    state.pixelMode = !state.pixelMode;
+    e.currentTarget.textContent = state.pixelMode ? 'Pixel: On' : 'Pixel: Off';
+    e.currentTarget.classList.toggle('active', state.pixelMode);
+    document.body.classList.toggle('pixel-mode', state.pixelMode);
+  };
   document.getElementById('btnNames').onclick = (e) => {
     state.showLabels = !state.showLabels;
     e.currentTarget.textContent = state.showLabels ? 'Names: On' : 'Names: Off';
@@ -1788,42 +1821,63 @@
 
     const th = currentTheme();
     const isDark = th.isDark;
+    const isPixel = state.pixelMode;
+    const px = 3; // virtual pixel size in Pixel Mode
+    const snapPx = (v) => Math.round(v / px) * px;
+
+    ctx.imageSmoothingEnabled = !isPixel;
     ctx.clearRect(0, 0, vw, vh);
 
-    // Subtle ambient depth glow
-    const bgGlow = ctx.createRadialGradient(vw * 0.5, vh * 0.5, 16, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.52);
-    bgGlow.addColorStop(0, th.glow);
-    bgGlow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = bgGlow;
-    ctx.fillRect(0, 0, vw, vh);
+    // Subtle clean background vignette (no muddy neon fog)
+    if (!isPixel) {
+      const bgGlow = ctx.createRadialGradient(vw * 0.5, vh * 0.5, 40, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.58);
+      bgGlow.addColorStop(0, isDark ? 'rgba(148, 163, 255, 0.05)' : 'rgba(71, 85, 135, 0.04)');
+      bgGlow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bgGlow;
+      ctx.fillRect(0, 0, vw, vh);
+    }
 
-    // Subtle stars
+    // Minimal background dust
     for (let i = 0; i < state.stars.length; i++) {
       const s = state.stars[i];
       const p = project(s.x, s.y, s.z, state.cam);
       if (p.behind) continue;
-      const a = s.a * (0.65 + 0.35 * Math.sin(state.time * 1.2 + s.phase)) * (isDark ? 1 : 0.32);
-      const starHue = th.starHues[i % th.starHues.length];
-      ctx.fillStyle = `rgba(${starHue},${a.toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, Math.max(0.55, s.s * p.scale * 0.72), 0, Math.PI * 2);
-      ctx.fill();
+      const a = s.a * (0.55 + 0.35 * Math.sin(state.time * 1.1 + s.phase)) * (isDark ? 0.65 : 0.28);
+      ctx.fillStyle = `rgba(${th.starHues[i % th.starHues.length]},${a.toFixed(3)})`;
+      if (isPixel) {
+        ctx.fillRect(snapPx(p.x), snapPx(p.y), px, px);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.5, s.s * p.scale * 0.62), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Minimal 3D equator ring for depth orientation
+    // Hairline 3D equator ring for spatial orientation
     ctx.save();
     ctx.strokeStyle = th.ring;
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    let started = false;
-    for (let i = 0; i <= 56; i++) {
-      const ang = (i / 56) * Math.PI * 2;
-      const p = project(Math.cos(ang) * 265, 0, Math.sin(ang) * 265, state.cam);
-      if (p.behind) { started = false; continue; }
-      if (!started) { ctx.moveTo(p.x, p.y); started = true; }
-      else ctx.lineTo(p.x, p.y);
+    if (isPixel) {
+      for (let i = 0; i < 40; i++) {
+        const ang = (i / 40) * Math.PI * 2;
+        const p = project(Math.cos(ang) * 265, 0, Math.sin(ang) * 265, state.cam);
+        if (!p.behind) {
+          ctx.fillStyle = th.ring;
+          ctx.fillRect(snapPx(p.x), snapPx(p.y), px, px);
+        }
+      }
+    } else {
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i <= 56; i++) {
+        const ang = (i / 56) * Math.PI * 2;
+        const p = project(Math.cos(ang) * 265, 0, Math.sin(ang) * 265, state.cam);
+        if (p.behind) { started = false; continue; }
+        if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
     ctx.restore();
 
     // Project nodes
@@ -1849,10 +1903,10 @@
 
       const p = project(n.x, n.y, n.z, state.cam);
       n.sx = p.x; n.sy = p.y; n.sz = p.z; n.scale = p.scale;
-      const flashPop = 1 + (n.flash || 0) * 0.42;
-      const firingPulse = n.firing ? 1 + 0.16 * Math.sin(state.time * 7.5 + n.pulsePhase) : 1;
-      const baseR = (4.6 + Math.min(7.5, (n.weight || 1.2) * 2.8)) * n.birth * firingPulse * flashPop;
-      n.sr = Math.max(2.2, Math.min(30, baseR * p.scale));
+      const flashPop = 1 + (n.flash || 0) * 0.34;
+      const firingPulse = n.firing ? 1 + 0.12 * Math.sin(state.time * 7.5 + n.pulsePhase) : 1;
+      const baseR = (4.2 + Math.min(6.8, (n.weight || 1.2) * 2.4)) * n.birth * firingPulse * flashPop;
+      n.sr = Math.max(2.6, Math.min(24, baseR * p.scale));
       if (!p.behind && stepOk) projectedNodes.push(n);
     }
 
@@ -1860,14 +1914,43 @@
       const mx = (a.sx + b.sx) * 0.5, my = (a.sy + b.sy) * 0.5;
       const dx = b.sx - a.sx, dy = b.sy - a.sy;
       const len = Math.hypot(dx, dy) + 0.001;
-      const curve = Math.min(28, len * 0.12);
+      const curve = Math.min(24, len * 0.1);
       const sign = ((a.id.charCodeAt(a.id.length - 1) + b.id.charCodeAt(b.id.length - 1)) % 2 === 0) ? 1 : -1;
       return { cx: mx - (dy / len) * curve * sign, cy: my + (dx / len) * curve * sign };
     }
 
-    // Synapses (quiet when idle, bright when active/flashing)
+    function drawPixelLine(x0, y0, x1, y1, size, color) {
+      let ix0 = Math.round(x0 / size), iy0 = Math.round(y0 / size);
+      const ix1 = Math.round(x1 / size), iy1 = Math.round(y1 / size);
+      const dx = Math.abs(ix1 - ix0), dy = Math.abs(iy1 - iy0);
+      const sx = ix0 < ix1 ? 1 : -1, sy = iy0 < iy1 ? 1 : -1;
+      let err = dx - dy;
+      ctx.fillStyle = color;
+      let guard = 0;
+      while (guard++ < 420) {
+        ctx.fillRect(ix0 * size, iy0 * size, size, size);
+        if (ix0 === ix1 && iy0 === iy1) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; ix0 += sx; }
+        if (e2 < dx) { err += dx; iy0 += sy; }
+      }
+    }
+
+    function drawPixelSquareRing(cx, cy, halfUnits, size, color) {
+      const x = Math.round(cx / size) * size;
+      const y = Math.round(cy / size) * size;
+      const r = Math.max(1, Math.round(halfUnits)) * size;
+      ctx.fillStyle = color;
+      for (let i = -r; i <= r; i += size) {
+        ctx.fillRect(x + i, y - r, size, size);
+        ctx.fillRect(x + i, y + r, size, size);
+        ctx.fillRect(x - r, y + i, size, size);
+        ctx.fillRect(x + r, y + i, size, size);
+      }
+    }
+
+    // Synapses (clean hairline curves, OR chunky stair-stepped Bresenham pixel lines)
     ctx.save();
-    if (isDark) ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < state.edgesList.length; i++) {
       const e = state.edgesList[i];
       const a = state.nodesMap.get(e.source);
@@ -1877,62 +1960,166 @@
       const isFocusEdge = focusId && (e.source === focusId || e.target === focusId);
       const flashBoost = Math.max(a.flash || 0, b.flash || 0);
       const dim = (a.dimmed || b.dimmed) && !isFocusEdge;
-      const rgb = flashBoost > 0.45 ? (isDark ? '255,255,255' : '15,23,42') : (th.edges[e.kind] || '148,163,255');
-      const depthFade = Math.max(0.16, Math.min(1, 700 / ((a.sz + b.sz) * 0.5)));
-      let alpha = (e.active ? 0.38 : (e.kind === 'flow' ? 0.24 : 0.11)) * depthFade + flashBoost * 0.34;
-      if (isFocusEdge) alpha = 0.72;
-      else if (dim) alpha *= 0.12;
+      const rgb = flashBoost > 0.4 ? (isDark ? '255,255,255' : '15,23,42') : (th.edges[e.kind] || '148,163,255');
+      const depthFade = Math.max(0.22, Math.min(1, 700 / ((a.sz + b.sz) * 0.5)));
+      let alpha = (e.active ? 0.48 : (e.kind === 'flow' ? 0.34 : 0.16)) * depthFade + flashBoost * 0.36;
+      if (isFocusEdge) alpha = 0.85;
+      else if (dim) alpha *= 0.14;
+      const colStr = `rgba(${rgb},${Math.min(0.95, alpha).toFixed(3)})`;
 
-      const { cx, cy } = edgeCurve(a, b);
-      ctx.strokeStyle = `rgba(${rgb},${Math.min(0.95, alpha).toFixed(3)})`;
-      ctx.lineWidth = isFocusEdge ? 1.9 : (e.active || flashBoost > 0.35 ? 1.55 : 0.85);
-      ctx.beginPath();
-      ctx.moveTo(a.sx, a.sy);
-      ctx.quadraticCurveTo(cx, cy, b.sx, b.sy);
-      ctx.stroke();
+      if (isPixel) {
+        drawPixelLine(a.sx, a.sy, b.sx, b.sy, px, colStr);
+      } else {
+        const { cx, cy } = edgeCurve(a, b);
+        ctx.strokeStyle = colStr;
+        ctx.lineWidth = isFocusEdge ? 1.6 : (e.active || flashBoost > 0.35 ? 1.35 : 0.9);
+        ctx.beginPath();
+        ctx.moveTo(a.sx, a.sy);
+        ctx.quadraticCurveTo(cx, cy, b.sx, b.sy);
+        ctx.stroke();
+      }
     }
 
-    // Sparks
+    // Traveling sparks (sharp tapered comets in crisp mode; solid pixel blocks in pixel mode)
     for (let i = 0; i < state.pulses.length; i++) {
       const p = state.pulses[i];
       const a = state.nodesMap.get(p.e.source);
       const b = state.nodesMap.get(p.e.target);
       if (!a || !b || !a.visible || !b.visible || a.sz < 20 || b.sz < 20) continue;
       if (focusId && p.e.source !== focusId && p.e.target !== focusId) continue;
-      const { cx, cy } = edgeCurve(a, b);
-      const t = p.t, inv = 1 - t;
-      const px = inv * inv * a.sx + 2 * inv * t * cx + t * t * b.sx;
-      const py = inv * inv * a.sy + 2 * inv * t * cy + t * t * b.sy;
-      const r = (p.hot ? 8.5 : 4.6) * Math.min(1.4, (a.scale + b.scale) * 0.5);
-      const [rr, gg, bb] = hexToRgb(p.color);
-      const grad = ctx.createRadialGradient(px, py, 0, px, py, r);
-      grad.addColorStop(0, `rgba(255,255,255,${p.hot ? 1 : 0.7})`);
-      grad.addColorStop(0.4, `rgba(${rr},${gg},${bb},${p.hot ? 0.75 : 0.35})`);
-      grad.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fill();
+
+      const t = p.t;
+      if (isPixel) {
+        const bx = a.sx + (b.sx - a.sx) * t;
+        const by = a.sy + (b.sy - a.sy) * t;
+        const sz = p.hot ? px * 2 : px;
+        ctx.fillStyle = p.hot ? (isDark ? '#ffffff' : '#0f172a') : p.color;
+        ctx.fillRect(snapPx(bx) - (p.hot ? px : 0), snapPx(by) - (p.hot ? px : 0), sz, sz);
+      } else {
+        const { cx, cy } = edgeCurve(a, b);
+        const posAt = (u) => {
+          const inv = 1 - u;
+          return [
+            inv * inv * a.sx + 2 * inv * u * cx + u * u * b.sx,
+            inv * inv * a.sy + 2 * inv * u * cy + u * u * b.sy,
+          ];
+        };
+        const [hx, hy] = posAt(t);
+        const [tx, ty] = posAt(Math.max(0, t - (p.hot ? 0.14 : 0.08)));
+        const [rr, gg, bb] = hexToRgb(p.color);
+        ctx.strokeStyle = p.hot ? (isDark ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.85)') : `rgba(${rr},${gg},${bb},0.75)`;
+        ctx.lineWidth = p.hot ? 2.4 : 1.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+
+        ctx.fillStyle = isDark ? '#ffffff' : '#0f172a';
+        ctx.beginPath();
+        ctx.arc(hx, hy, p.hot ? 2.6 : 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     ctx.restore();
 
-    // Shockwave flash rings
+    // Shockwave flash rings (sharp 1px rings or square pixel rings)
     for (let i = 0; i < state.ripples.length; i++) {
       const rp = state.ripples[i];
       if (rp.t < 0) continue;
       const n = state.nodesMap.get(rp.id);
       if (!n || !n.visible || n.sz < 20) continue;
-      const rr = n.sr * (1.1 + rp.t * (rp.maxR || 4.0));
       const [r, g, b] = hexToRgb(rp.color);
-      ctx.strokeStyle = `rgba(${r},${g},${b},${((1 - rp.t) * 0.8).toFixed(3)})`;
-      ctx.lineWidth = Math.max(0.8, 2.6 * (1 - rp.t));
-      ctx.beginPath();
-      ctx.arc(n.sx, n.sy, rr, 0, Math.PI * 2);
-      ctx.stroke();
+      const alpha = ((1 - rp.t) * 0.78).toFixed(3);
+      if (isPixel) {
+        const units = (n.sr / px) * (0.9 + rp.t * 2.2);
+        drawPixelSquareRing(n.sx, n.sy, units, px, `rgba(${r},${g},${b},${alpha})`);
+      } else {
+        const rr = n.sr * (1.05 + rp.t * (rp.maxR || 3.4));
+        ctx.strokeStyle = `rgba(${r},${g},${b},${alpha})`;
+        ctx.lineWidth = Math.max(0.9, 1.9 * (1 - rp.t));
+        ctx.beginPath();
+        ctx.arc(n.sx, n.sy, rr, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
     // Depth-sorted neurons
     projectedNodes.sort((a, b) => b.sz - a.sz);
+
+    // Helper: draw crisp geometric polygon
+    function poly(x, y, rad, sides, rot = 0) {
+      ctx.beginPath();
+      for (let k = 0; k < sides; k++) {
+        const ang = rot + (k / sides) * Math.PI * 2;
+        const vx = x + Math.cos(ang) * rad;
+        const vy = y + Math.sin(ang) * rad;
+        if (k === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      }
+      ctx.closePath();
+    }
+
+    // Helper: hand-crafted pixel sprites for each neuron type
+    function drawPixelNeuron(n, col, flash, isSelected, isHover, isDarkMode) {
+      const cx = snapPx(n.sx);
+      const cy = snapPx(n.sy);
+      const u = Math.max(2, Math.min(5, Math.round((n.sr / 4.2))));
+      const S = px;
+      const fill = flash > 0.38 ? (isDarkMode ? '#ffffff' : '#0f172a') : col;
+      const hi = isDarkMode ? '#ffffff' : '#0f172a';
+      const dark = isDarkMode ? '#050814' : '#ffffff';
+      const put = (gx, gy, c) => { ctx.fillStyle = c; ctx.fillRect(cx + gx * S, cy + gy * S, S, S); };
+
+      if (isSelected || isHover || n.searchMatch) {
+        drawPixelSquareRing(cx, cy, u + 2, S, n.searchMatch ? '#facc15' : hi);
+      }
+
+      if (n.type === 'thought') {
+        // Organic pixel soma with tiny dendrite prongs
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) put(dx, dy, fill);
+        }
+        put(0, 0, hi);
+        // 4 short pixel dendrites
+        put(-2, -1, fill); put(-3, -2, col);
+        put(2, -1, fill);  put(3, -2, col);
+        put(-2, 1, col);   put(2, 1, col);
+        put(0, -2, fill);  put(0, 2, col);
+      } else if (n.type === 'prompt') {
+        // Chunky pixel core star/plus
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            if (Math.abs(dx) + Math.abs(dy) <= 2) put(dx, dy, fill);
+          }
+        }
+        put(0, 0, hi); put(-1, 0, hi); put(1, 0, hi); put(0, -1, hi); put(0, 1, hi);
+        put(-3, 0, col); put(3, 0, col); put(0, -3, col); put(0, 3, col);
+      } else if (n.type === 'tool') {
+        // Beveled pixel chip
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) put(dx, dy, fill);
+        }
+        put(-1, -1, hi); put(1, 1, dark);
+        put(-2, 0, col); put(2, 0, col);
+      } else if (n.type === 'file') {
+        // Pixel diamond outline + center pip
+        put(0, -2, fill); put(-1, -1, fill); put(1, -1, fill);
+        put(-2, 0, fill); put(2, 0, fill);
+        put(-1, 1, fill); put(1, 1, fill); put(0, 2, fill);
+        put(0, 0, hi);
+      } else if (n.type === 'subagent') {
+        // Pixel triad cluster
+        put(0, -1, fill); put(-1, 0, fill); put(1, 0, fill); put(0, 1, fill);
+        put(0, 0, hi);
+        put(-2, -2, col); put(2, -2, col); put(0, 2, col);
+      } else {
+        // Concept: crisp hollow pixel ring
+        put(-1, -1, fill); put(0, -1, fill); put(1, -1, fill);
+        put(-1, 0, fill);  put(0, 0, dark);  put(1, 0, fill);
+        put(-1, 1, fill);  put(0, 1, fill);  put(1, 1, fill);
+      }
+    }
 
     for (let i = 0; i < projectedNodes.length; i++) {
       const n = projectedNodes[i];
@@ -1941,64 +2128,147 @@
       const isSelected = n.id === state.selectedId;
       const isHover = n.id === state.hoverId;
       const fl = n.flash || 0;
-      const alpha = n.dimmed ? 0.14 : 1.0;
+      const alpha = n.dimmed ? 0.16 : 1.0;
 
-      // Volumetric bloom + white-hot flash flare when used!
-      ctx.save();
-      if (isDark) ctx.globalCompositeOperation = 'lighter';
-      const haloR = n.sr * (2.5 + fl * 2.8 + (n.firing ? 1.1 : 0));
-      const halo = ctx.createRadialGradient(n.sx, n.sy, n.sr * 0.1, n.sx, n.sy, haloR);
-      if (fl > 0.25) {
-        halo.addColorStop(0, `rgba(255,255,255,${(alpha * Math.min(1, 0.5 + fl * 0.5)).toFixed(3)})`);
-        halo.addColorStop(0.28, `rgba(${r},${g},${b},${(alpha * Math.min(1, 0.52 + fl * 0.42)).toFixed(3)})`);
-      } else {
-        halo.addColorStop(0, `rgba(${r},${g},${b},${(alpha * (n.firing ? 0.72 : 0.42)).toFixed(3)})`);
-      }
-      halo.addColorStop(1, `rgba(${r},${g},${b},0)`);
-      ctx.fillStyle = halo;
-      ctx.beginPath();
-      ctx.arc(n.sx, n.sy, haloR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // Subtle orbital ring only for selected/hover/match/prompt/subagent
-      if (isSelected || isHover || n.searchMatch || n.type === 'prompt' || n.type === 'subagent') {
-        ctx.save();
-        ctx.strokeStyle = n.searchMatch
-          ? `rgba(250,204,21,${alpha})`
-          : `rgba(${r},${g},${b},${(alpha * (isSelected ? 0.95 : 0.5)).toFixed(3)})`;
-        ctx.lineWidth = isSelected || n.searchMatch ? 1.7 : 1;
-        ctx.beginPath();
-        ctx.ellipse(n.sx, n.sy, n.sr * 1.65, n.sr * 0.9, state.time * 0.65 + n.pulsePhase, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Soma core
       ctx.save();
       ctx.globalAlpha = alpha;
-      const coreTint = fl > 0.35 ? '#ffffff' : col;
-      if (n.type === 'file') {
-        const d = n.sr * 1.16;
-        ctx.fillStyle = coreTint;
-        ctx.beginPath();
-        ctx.moveTo(n.sx, n.sy - d);
-        ctx.lineTo(n.sx + d * 0.84, n.sy);
-        ctx.lineTo(n.sx, n.sy + d);
-        ctx.lineTo(n.sx - d * 0.84, n.sy);
-        ctx.closePath();
-        ctx.fill();
+
+      if (isPixel) {
+        drawPixelNeuron(n, col, fl, isSelected, isHover, isDark);
+        ctx.restore();
       } else {
-        const core = ctx.createRadialGradient(n.sx - n.sr * 0.22, n.sy - n.sr * 0.22, n.sr * 0.08, n.sx, n.sy, n.sr);
-        core.addColorStop(0, '#ffffff');
-        core.addColorStop(fl > 0.3 ? 0.72 : 0.42, coreTint);
-        core.addColorStop(1, fl > 0.35 ? col : `rgba(${Math.round(r * 0.42)},${Math.round(g * 0.42)},${Math.round(b * 0.42)},0.95)`);
-        ctx.fillStyle = core;
-        ctx.beginPath();
-        ctx.arc(n.sx, n.sy, n.sr, 0, Math.PI * 2);
-        ctx.fill();
+        const bgCore = isDark ? '#070c1b' : '#ffffff';
+        const strokeCol = fl > 0.35 ? (isDark ? '#ffffff' : '#0f172a') : col;
+        const fillCol = fl > 0.42 ? (isDark ? '#ffffff' : col) : bgCore;
+
+        // Subtle crisp flash halo ONLY when actively firing or just hit by info
+        if (fl > 0.18 || n.firing) {
+          const ringR = n.sr * (1.75 + fl * 0.9);
+          const gGlow = ctx.createRadialGradient(n.sx, n.sy, n.sr * 0.4, n.sx, n.sy, ringR);
+          gGlow.addColorStop(0, `rgba(${r},${g},${b},${(0.28 * Math.max(fl, n.firing ? 0.65 : 0)).toFixed(3)})`);
+          gGlow.addColorStop(1, `rgba(${r},${g},${b},0)`);
+          ctx.fillStyle = gGlow;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, ringR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Crisp selection / search ring
+        if (isSelected || isHover || n.searchMatch) {
+          ctx.strokeStyle = n.searchMatch ? '#facc15' : (isDark ? '#ffffff' : '#0f172a');
+          ctx.lineWidth = isSelected || n.searchMatch ? 1.5 : 1.1;
+          ctx.setLineDash(isSelected ? [] : [3, 3]);
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, n.sr + 5.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
+        // Distinct handcrafted scientific shapes (no generic glowing AI orbs!)
+        if (n.type === 'thought') {
+          // Organic biological neuron soma with 5 fine branching dendrites
+          const dendrites = 5;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.05;
+          ctx.lineCap = 'round';
+          for (let d = 0; d < dendrites; d++) {
+            const ang = n.pulsePhase + (d / dendrites) * Math.PI * 2 + Math.sin(state.time * 0.4 + d) * 0.08;
+            const len = n.sr * (1.55 + (d % 2) * 0.35);
+            const sx = n.sx + Math.cos(ang) * (n.sr * 0.72);
+            const sy = n.sy + Math.sin(ang) * (n.sr * 0.72);
+            const ex = n.sx + Math.cos(ang) * len;
+            const ey = n.sy + Math.sin(ang) * len;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+            // tiny synaptic terminal bulb
+            ctx.fillStyle = strokeCol;
+            ctx.beginPath();
+            ctx.arc(ex, ey, Math.max(1.1, n.sr * 0.14), 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Tapered soma body
+          ctx.fillStyle = fl > 0.38 ? (isDark ? '#ffffff' : col) : bgCore;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, n.sr * 0.88, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Nucleus pip
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, Math.max(1.8, n.sr * 0.38), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (n.type === 'prompt') {
+          // Double-rimmed precision hexagon with subtle crosshair ticks
+          poly(n.sx, n.sy, n.sr * 1.12, 6, Math.PI / 6);
+          ctx.fillStyle = fillCol;
+          ctx.fill();
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          poly(n.sx, n.sy, n.sr * 0.56, 6, Math.PI / 6);
+          ctx.fillStyle = col;
+          ctx.fill();
+        } else if (n.type === 'tool') {
+          // Sleek beveled square chip
+          const s = n.sr * 1.32;
+          const cr = Math.max(2, s * 0.28);
+          ctx.beginPath();
+          ctx.roundRect(n.sx - s / 2, n.sy - s / 2, s, s, cr);
+          ctx.fillStyle = fillCol;
+          ctx.fill();
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.65;
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.fillRect(n.sx - s * 0.18, n.sy - s * 0.18, s * 0.36, s * 0.36);
+        } else if (n.type === 'file') {
+          // Crisp hollow-cored diamond
+          poly(n.sx, n.sy, n.sr * 1.05, 4, 0);
+          ctx.fillStyle = fillCol;
+          ctx.fill();
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, Math.max(1.3, n.sr * 0.24), 0, Math.PI * 2);
+          ctx.fill();
+        } else if (n.type === 'subagent') {
+          // Concentric cluster node with 3 orbiting satellite dots
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, n.sr * 0.85, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = col;
+          for (let k = 0; k < 3; k++) {
+            const ang = state.time * 0.7 + n.pulsePhase + (k / 3) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(n.sx + Math.cos(ang) * (n.sr * 1.38), n.sy + Math.sin(ang) * (n.sr * 1.38), Math.max(1.6, n.sr * 0.22), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // Concept: minimalist ring-node (Graphify/Obsidian style)
+          ctx.fillStyle = fillCol;
+          ctx.strokeStyle = strokeCol;
+          ctx.lineWidth = 1.45;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, n.sr * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(n.sx, n.sy, Math.max(1.5, n.sr * 0.3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
-      ctx.restore();
 
       // Names hidden by default — shown only when Names toggle is ON or hovering/selected/search match
       const showThisLabel =
@@ -2007,18 +2277,21 @@
         n.searchMatch ||
         (state.showLabels && !n.dimmed && (n.sr >= 5 || n.type === 'prompt' || n.type === 'thought' || n.firing || (focusId && egoSet.has(n.id))));
       if (showThisLabel) {
-        const fontSize = Math.max(9.5, Math.min(12, 9 + n.scale * 2.2));
-        ctx.font = `${isSelected || isHover ? '650' : '500'} ${fontSize.toFixed(1)}px ${getComputedStyle(document.body).fontFamily}`;
+        const fontSize = Math.max(9.5, Math.min(11.5, 9 + n.scale * 2));
+        const fam = getComputedStyle(document.body).fontFamily;
+        ctx.font = `${isSelected || isHover ? '650' : '500'} ${isPixel ? 10 : fontSize.toFixed(1)}px ${fam}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         const label = n.label.length > 24 ? n.label.slice(0, 23) + '…' : n.label;
         ctx.save();
-        ctx.globalAlpha = n.dimmed ? 0.2 : 0.94;
+        ctx.globalAlpha = n.dimmed ? 0.22 : 0.94;
         ctx.lineWidth = 3;
-        ctx.strokeStyle = isDark ? 'rgba(4,7,18,0.88)' : 'rgba(255,255,255,0.92)';
-        ctx.strokeText(label, n.sx, n.sy + n.sr + 4);
+        ctx.strokeStyle = isDark ? 'rgba(4,7,18,0.9)' : 'rgba(255,255,255,0.94)';
+        const lx = isPixel ? snapPx(n.sx) : n.sx;
+        const ly = isPixel ? snapPx(n.sy + n.sr + 6) : n.sy + n.sr + 5;
+        ctx.strokeText(label, lx, ly);
         ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
-        ctx.fillText(label, n.sx, n.sy + n.sr + 4);
+        ctx.fillText(label, lx, ly);
         ctx.restore();
       }
     }
