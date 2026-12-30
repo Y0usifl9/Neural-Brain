@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.1.1
+- **Fixed GitHub auto-update SSL error on macOS**: Uses `certifi` / `/etc/ssl/cert.pem` strictly verified TLS contexts with automatic `curl` fallback (no insecure SSL bypass).
+- **Fixed `Summary Card`, `3D Snapshot`, and `Graph JSON` inside Antigravity**: Sandboxed iframes block `<a download>` — added `save_export` MCP tool to save PNG/JSON exports straight to `~/Downloads/` with a confirmation toast.
+- **Theme dropdown menu**: Replaced the horizontal row of theme buttons with a clean dropdown inside **`⋯ → View`**.
+- **Richer Web Audio sound engine**: Layered glass-chime chords, marimba tool taps, high harmonic pings, and cozy 2-step 8-bit micro-arpeggios in Pixel Mode—filtered cleanly through a master low-pass.
+
 ## 2.1.0
 - **Auto-update check from GitHub (`check_update` / `apply_update`)**: Checks `plugin.json` on `Y0usifl9/Neural-Brain` once per hour (zero user data sent, toggleable via **`Auto: On / Off`** in `⋯ → Tools`).
 - **One-click `Update Now`**: Safely downloads and installs the latest GitHub archive without requiring `git`, rejects path-traversal zip entries, preserves customized `mcp_config.json` Python paths, and refuses to overwrite Git dev clones.

@@ -9,12 +9,15 @@ concepts into a 3D neural/synaptic graph served as an MCP App.
 from __future__ import annotations
 
 import argparse
+import base64
 import collections
 import glob
 import json
 import os
 import re
 import shutil
+import ssl
+import subprocess
 import sys
 import tempfile
 import time
@@ -1393,6 +1396,82 @@ def _parse_version(v: str) -> tuple[int, ...]:
     return tuple(nums) if nums else (0,)
 
 
+def _make_ssl_context() -> ssl.SSLContext:
+    """Build a strictly verified SSL context using certifi or macOS/Linux system CAs."""
+    candidates: list[str] = []
+    try:
+        import certifi  # type: ignore
+        candidates.append(certifi.where())
+    except Exception:
+        pass
+    defaults = ssl.get_default_verify_paths()
+    if defaults.cafile:
+        candidates.append(defaults.cafile)
+    candidates.extend([
+        "/etc/ssl/cert.pem",
+        "/opt/homebrew/etc/openssl@3/cert.pem",
+        "/usr/local/etc/openssl@3/cert.pem",
+        "/etc/ssl/certs/ca-certificates.crt",
+    ])
+    for cafile in candidates:
+        if cafile and os.path.isfile(cafile):
+            try:
+                return ssl.create_default_context(cafile=cafile)
+            except Exception:
+                continue
+    return ssl.create_default_context()
+
+
+def _http_get_bytes(url: str, user_agent: str, timeout: float = 8.0, max_bytes: int = 20 * 1024 * 1024) -> bytes:
+    """Fetch HTTPS bytes with valid TLS, falling back to system curl if Python OpenSSL lacks CAs."""
+    try:
+        ctx = _make_ssl_context()
+        req = urllib.request.Request(url, headers={"User-Agent": user_agent})
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            return resp.read(max_bytes)
+    except Exception as urllib_err:
+        curl_bin = shutil.which("curl")
+        if curl_bin:
+            proc = subprocess.run(
+                [curl_bin, "-fsSL", "--max-time", str(int(max(2, timeout))), "-A", user_agent, url],
+                capture_output=True,
+                timeout=timeout + 3,
+            )
+            if proc.returncode == 0 and proc.stdout:
+                return proc.stdout[:max_bytes]
+        raise urllib_err
+
+
+def save_export_file(filename: str, content: str, is_base64: bool = False) -> dict[str, Any]:
+    """Save an exported PNG or JSON snapshot safely into ~/Downloads."""
+    try:
+        safe_name = os.path.basename(str(filename or "neural-brain-export.png"))
+        safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", safe_name).strip(".-") or "neural-brain-export"
+        if not safe_name.lower().endswith((".png", ".json")):
+            safe_name += ".png" if is_base64 else ".json"
+        if is_base64:
+            if content.startswith("data:") and "," in content:
+                content = content.split(",", 1)[1]
+            raw = base64.b64decode(content)
+        else:
+            raw = content.encode("utf-8")
+        if len(raw) > 15 * 1024 * 1024:
+            return {"ok": False, "error": "Export exceeds 15 MB limit."}
+
+        downloads = Path.home() / "Downloads"
+        downloads.mkdir(parents=True, exist_ok=True)
+        out_path = downloads / safe_name
+        stem, ext = os.path.splitext(safe_name)
+        idx = 1
+        while out_path.exists() and idx < 200:
+            out_path = downloads / f"{stem}-{idx}{ext}"
+            idx += 1
+        out_path.write_bytes(raw)
+        return {"ok": True, "path": str(out_path), "filename": out_path.name}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
 def check_for_updates(force: bool = False) -> dict[str, Any]:
     """Check GitHub main branch plugin.json for a newer release (zero user data sent)."""
     now = time.time()
@@ -1411,12 +1490,12 @@ def check_for_updates(force: bool = False) -> dict[str, Any]:
         "checkedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     try:
-        req = urllib.request.Request(
+        raw = _http_get_bytes(
             REMOTE_MANIFEST_URL,
-            headers={"User-Agent": f"neural-brain/{current}"},
-        )
-        with urllib.request.urlopen(req, timeout=4.5) as resp:
-            raw = resp.read(65536).decode("utf-8", errors="replace")
+            user_agent=f"neural-brain/{current}",
+            timeout=5.0,
+            max_bytes=65536,
+        ).decode("utf-8", errors="replace")
         remote_pj = json.loads(raw)
         latest = str(remote_pj.get("version") or current)
         result["latestVersion"] = latest
@@ -1508,14 +1587,16 @@ def apply_update() -> dict[str, Any]:
     tmp_zip = ""
     try:
         current = _read_local_version()
-        req = urllib.request.Request(
+        archive_bytes = _http_get_bytes(
             REMOTE_ARCHIVE_URL,
-            headers={"User-Agent": f"neural-brain/{current}"},
+            user_agent=f"neural-brain/{current}",
+            timeout=25.0,
+            max_bytes=25 * 1024 * 1024,
         )
         fd, tmp_zip = tempfile.mkstemp(prefix="neural-brain-", suffix=".zip")
         os.close(fd)
-        with urllib.request.urlopen(req, timeout=20.0) as resp, open(tmp_zip, "wb") as out:
-            shutil.copyfileobj(resp, out)
+        with open(tmp_zip, "wb") as out:
+            out.write(archive_bytes)
         new_ver = _install_from_archive(tmp_zip, PLUGIN_ROOT)
         _UPDATE_CACHE["ts"] = 0.0
         _UPDATE_CACHE["result"] = None
@@ -1689,6 +1770,24 @@ TOOLS = [
             "ui": {"visibility": ["app"]},
         },
     },
+    {
+        "name": "save_export",
+        "title": "Save export file",
+        "description": "Save an exported PNG snapshot, summary card, or graph JSON into ~/Downloads.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "filename": {"type": "string"},
+                "content": {"type": "string"},
+                "is_base64": {"type": "boolean"},
+            },
+            "required": ["filename", "content"],
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
 ]
 
 
@@ -1720,7 +1819,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "2.1.0",
+                        "version": "2.1.1",
                     },
                 },
             }
@@ -1900,6 +1999,21 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     "id": req_id,
                     "result": {
                         "content": [{"type": "text", "text": res.get("updatedTo") or res.get("error") or "Update finished"}],
+                        "structuredContent": res,
+                    },
+                }
+
+            if tname == "save_export":
+                res = save_export_file(
+                    str(targs.get("filename") or "neural-brain-export.png"),
+                    str(targs.get("content") or ""),
+                    bool(targs.get("is_base64")),
+                )
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": res.get("path") or res.get("error") or "Export finished"}],
                         "structuredContent": res,
                     },
                 }

@@ -259,6 +259,29 @@
     gap: 6px;
   }
   .update-status { font-size: 10.5px; color: var(--text-dim); line-height: 1.35; }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 72px;
+    transform: translate(-50%, 10px);
+    z-index: 60;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--panel-strong);
+    border: 1px solid var(--border-bright);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    max-width: 90vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .top-div { width: 1px; height: 11px; background: var(--border); flex-shrink: 0; }
   .cost-row {
     display: flex;
@@ -931,7 +954,13 @@
     </div>
     <div>
       <div class="pop-label">Theme &amp; Custom Accent</div>
-      <div id="themeSwatches" class="theme-swatches"></div>
+      <select id="themeSelect" class="conv-select" title="Select visual theme">
+        <option value="obsidian">Obsidian (Violet / Cyan)</option>
+        <option value="cyber">Cyber (Emerald / Lime)</option>
+        <option value="solar">Solar (Amber / Coral)</option>
+        <option value="arctic">Arctic (Ice / Glacier)</option>
+        <option value="daylight">Daylight (Light Lab)</option>
+      </select>
       <div class="accent-row">
         <input id="accentPicker" type="color" value="#c084fc" title="Pick custom accent color" />
         <span>Custom accent</span>
@@ -1018,7 +1047,7 @@
     <div class="update-card">
       <div class="pop-label" style="margin:0">
         <span>Updates (GitHub)</span>
-        <span id="updateVerLabel">v2.1.0</span>
+        <span id="updateVerLabel">v2.1.1</span>
       </div>
       <div id="updateStatus" class="update-status">Checks plugin.json on GitHub (no user data sent).</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
@@ -1044,6 +1073,9 @@
     <div id="compareBody" class="compare-body"></div>
   </div>
 </div>
+
+<!-- Toast Notification -->
+<div id="toast" class="toast"></div>
 
 <!-- Zen / Screenshot Mode Exit Pill -->
 <button id="btnExitZen" class="zen-exit glass" title="Exit Zen Mode (Esc or H)">Exit Zen</button>
@@ -1308,17 +1340,8 @@
   }
 
   function renderThemeSwatches() {
-    const box = document.getElementById('themeSwatches');
-    if (!box) return;
-    box.innerHTML = '';
-    for (const key of THEME_KEYS) {
-      const th = THEMES[key];
-      const btn = document.createElement('button');
-      btn.className = 'theme-pill' + (state.theme === key ? ' active' : '');
-      btn.innerHTML = `<span class="swatch" style="background:${th.swatch};color:${th.swatch}"></span><span>${th.name}</span>`;
-      btn.onclick = () => applyTheme(key);
-      box.appendChild(btn);
-    }
+    const sel = document.getElementById('themeSelect');
+    if (sel) sel.value = state.theme;
   }
 
   const TYPE_META = {
@@ -1463,43 +1486,140 @@
     };
   }
 
-  // ---------- Opt-in Web Audio Synth (muted by default) ----------
+  // ---------- Toast & Sandboxed Export Helper ----------
+  let toastTimer = null;
+  function showToast(msg, ms = 2800) {
+    const el = document.getElementById('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  async function exportFile(filename, content, isBase64 = false) {
+    if (state.hostHasTools) {
+      try {
+        const res = await bridge.callTool('save_export', { filename, content, is_base64: isBase64 });
+        if (res?.ok) {
+          showToast(`Saved to ~/Downloads/${res.filename || filename}`);
+          return;
+        }
+        showToast(`Export error: ${res?.error || 'failed'}`);
+        return;
+      } catch (err) {
+        showToast(`Export failed: ${err.message || err}`);
+        return;
+      }
+    }
+    // Standalone browser fallback
+    try {
+      const a = document.createElement('a');
+      a.download = filename;
+      if (isBase64) {
+        a.href = content;
+        a.click();
+      } else {
+        const blob = new Blob([content], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        a.href = url;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      showToast(`Downloaded ${filename}`);
+    } catch (_e) {
+      showToast('Download blocked in this view');
+    }
+  }
+
+  // ---------- Lush Layered Web Audio Synth (muted by default) ----------
   let audioCtx = null;
+  let masterGain = null;
+  let masterFilter = null;
   let lastBlipMs = 0;
   function ensureAudio() {
     if (!audioCtx) {
       const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
+      if (!AC) return null;
+      audioCtx = new AC();
+      masterFilter = audioCtx.createBiquadFilter();
+      masterFilter.type = 'lowpass';
+      masterFilter.frequency.value = 2600;
+      masterFilter.Q.value = 0.7;
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.85;
+      masterFilter.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
     }
-    if (audioCtx && audioCtx.state === 'suspended') {
+    if (audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
     return audioCtx;
   }
+  function playTone(ac, freq, dur, vol, type = 'sine', delay = 0, freqEnd = null) {
+    const start = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (freqEnd) osc.frequency.exponentialRampToValueAtTime(freqEnd, start + dur * 0.85);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.linearRampToValueAtTime(vol, start + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(g);
+    g.connect(masterFilter || ac.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
   function playBlip(node, force = false) {
     if (!state.soundOn && !force) return;
     const tnow = performance.now();
-    if (!force && tnow - lastBlipMs < 140) return;
+    if (!force && tnow - lastBlipMs < 150) return;
     lastBlipMs = tnow;
     try {
       const ac = ensureAudio();
       if (!ac) return;
-      const now = ac.currentTime;
-      const osc = ac.createOscillator();
-      const gain = ac.createGain();
-      const notes = [392, 440, 523.25, 587.33, 659.25, 783.99];
-      const base = notes[Math.abs((node?.stepIndex || 0) + (node?.type === 'thought' ? 2 : 0)) % notes.length];
-      osc.type = state.pixelMode ? 'square' : 'triangle';
-      osc.frequency.setValueAtTime(base, now);
-      if (state.pixelMode) osc.frequency.exponentialRampToValueAtTime(base * 1.45, now + 0.06);
-      else osc.frequency.exponentialRampToValueAtTime(base * 1.06, now + 0.14);
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(state.pixelMode ? 0.075 : 0.12, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + (state.pixelMode ? 0.09 : 0.18));
-      osc.connect(gain);
-      gain.connect(ac.destination);
-      osc.start(now);
-      osc.stop(now + 0.2);
+      const scale = [293.66, 329.63, 392.0, 440.0, 493.88, 587.33, 659.25, 783.99];
+      const idx = Math.abs((node?.stepIndex || 0) * 3 + (node?.label ? node.label.charCodeAt(0) : 0)) % scale.length;
+      const f = scale[idx];
+
+      if (state.pixelMode) {
+        // Cozy retro 2-step 8-bit micro-arpeggio (softened by master low-pass)
+        masterFilter.frequency.setValueAtTime(1900, ac.currentTime);
+        if (node?.status === 'ERROR') {
+          playTone(ac, 196, 0.09, 0.08, 'square', 0, 146.83);
+        } else if (node?.type === 'prompt') {
+          playTone(ac, 392, 0.055, 0.065, 'square', 0);
+          playTone(ac, 523.25, 0.065, 0.065, 'square', 0.05);
+          playTone(ac, 659.25, 0.09, 0.06, 'square', 0.1);
+        } else {
+          playTone(ac, f, 0.055, 0.05, 'square', 0);
+          playTone(ac, f * 1.5, 0.075, 0.04, 'square', 0.045);
+        }
+        return;
+      }
+
+      // Lush neural glass chimes (layered fundamental + subtle shimmer harmonic)
+      masterFilter.frequency.setValueAtTime(2800, ac.currentTime);
+      if (node?.status === 'ERROR') {
+        playTone(ac, 220, 0.22, 0.11, 'triangle', 0, 174.61);
+        playTone(ac, 164.81, 0.28, 0.07, 'sine', 0.06);
+      } else if (node?.type === 'prompt') {
+        // Warm rising fifth chord
+        playTone(ac, 392.0, 0.36, 0.095, 'sine', 0);
+        playTone(ac, 587.33, 0.42, 0.075, 'sine', 0.06);
+        playTone(ac, 783.99, 0.34, 0.032, 'triangle', 0.11);
+      } else if (node?.type === 'thought') {
+        // Delicate crystalline bell chime
+        playTone(ac, f * 1.5, 0.32, 0.075, 'sine', 0);
+        playTone(ac, f * 3.0, 0.2, 0.022, 'sine', 0.008);
+      } else if (node?.type === 'tool') {
+        // Soft tactile marimba tap
+        playTone(ac, f * 1.25, 0.11, 0.085, 'triangle', 0, f * 1.18);
+      } else {
+        // Airy high harmonic ping for files/concepts
+        playTone(ac, f * 2.0, 0.22, 0.048, 'sine', 0);
+      }
     } catch (_err) {}
   }
 
@@ -1716,7 +1836,7 @@
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '2.1.0' },
+          appInfo: { name: 'Neural Brain', version: '2.1.1' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -2489,10 +2609,8 @@
     g.font = `500 13px ${fontFam}`;
     g.fillText('github.com/Y0usifl9/Neural-Brain  ·  100% local Antigravity MCP App', 48, 578);
 
-    const a = document.createElement('a');
-    a.download = `neural-brain-card-${Date.now()}.png`;
-    a.href = c.toDataURL('image/png');
-    a.click();
+    const fname = `neural-brain-card-${Date.now()}.png`;
+    exportFile(fname, c.toDataURL('image/png'), true);
   };
 
   // Side-by-Side Thinking Diff Compare Modal
@@ -2691,13 +2809,16 @@
     state.loopsOnly = !state.loopsOnly;
     e.currentTarget.classList.toggle('active', state.loopsOnly);
   };
+  document.getElementById('themeSelect').onchange = (e) => {
+    applyTheme(e.target.value, true);
+  };
   document.getElementById('btnSound').onclick = (e) => {
     state.soundOn = !state.soundOn;
     e.currentTarget.textContent = state.soundOn ? 'Sound: On' : 'Sound: Off';
     e.currentTarget.classList.toggle('active', state.soundOn);
     if (state.soundOn) {
       ensureAudio();
-      playBlip({ stepIndex: 2, type: 'thought' }, true);
+      playBlip({ stepIndex: 2, type: 'prompt' }, true);
     }
     persistPrefs();
   };
@@ -2729,20 +2850,11 @@
     octx.fillStyle = currentTheme().vars['--bg'] || '#050814';
     octx.fillRect(0, 0, out.width, out.height);
     octx.drawImage(canvas, 0, 0);
-    const a = document.createElement('a');
-    a.download = `neural-brain-${Date.now()}.png`;
-    a.href = out.toDataURL('image/png');
-    a.click();
+    exportFile(`neural-brain-${Date.now()}.png`, out.toDataURL('image/png'), true);
   };
   document.getElementById('btnExportJson').onclick = () => {
     if (!state.snapshot) return;
-    const blob = new Blob([JSON.stringify(state.snapshot, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.download = `neural-brain-${state.snapshot.conversationId || 'graph'}.json`;
-    a.href = url;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    exportFile(`neural-brain-${state.snapshot.conversationId || 'graph'}.json`, JSON.stringify(state.snapshot, null, 2), false);
   };
   document.getElementById('btnPrevBm').onclick = () => {
     if (!state.bookmarks.length) return;
