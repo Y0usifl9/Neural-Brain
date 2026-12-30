@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Zero-dependency MCP stdio server for the Gemini Neural Map 3D visualizer.
+"""Zero-dependency MCP stdio server for the Neural Brain 3D visualizer.
 
 Reads local Antigravity conversation transcripts (transcript.jsonl / transcript_full.jsonl)
 and transforms Gemini's reasoning stream, tool calls, subagents, touched files, and
@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-APP_URI = "ui://neural-map/app.html"
+APP_URI = "ui://neural-brain/app.html"
 APP_MIME = "text/html;profile=mcp-app"
 DEFAULT_HTML = Path(__file__).resolve().parent.parent / "ui" / "neural_map.html"
 
@@ -63,7 +63,7 @@ TAG_STRIP_RE = re.compile(r"</?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS
 
 
 def _log(msg: str) -> None:
-    sys.stderr.write(f"[neural-map] {msg}\n")
+    sys.stderr.write(f"[neural-brain] {msg}\n")
     sys.stderr.flush()
 
 
@@ -953,11 +953,11 @@ def _load_app_html() -> str:
 TOOLS = [
     {
         "name": "open_neural_map",
-        "title": "Neural Map",
+        "title": "Neural Brain",
         "description": (
-            "Open the interactive 3D Gemini Neural Map visualizer showing Gemini's live "
-            "reasoning stream, tool calls, touched files, and concept connections as a "
-            "glowing 3D synaptic graph."
+            "Open the interactive 3D Neural Brain visualizer showing Gemini's live "
+            "reasoning stream, tool calls, touched files, concept connections, and "
+            "all-time local token usage."
         ),
         "inputSchema": {
             "type": "object",
@@ -973,8 +973,8 @@ TOOLS = [
             "ui": {"resourceUri": APP_URI},
             "com.google.antigravity/ui": {
                 "entrypoints": [
-                    {"type": "aux_pane", "title": "Neural Map", "hideFloatingComposer": True},
-                    {"type": "global", "title": "Neural Map"},
+                    {"type": "aux_pane", "title": "Neural Brain", "hideFloatingComposer": True},
+                    {"type": "global", "title": "Neural Brain"},
                 ]
             },
         },
@@ -1042,8 +1042,8 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                         "resources": {"listChanged": False},
                     },
                     "serverInfo": {
-                        "name": "gemini-neural-map",
-                        "version": "1.0.0",
+                        "name": "neural-brain",
+                        "version": "1.4.0",
                     },
                 },
             }
@@ -1062,7 +1062,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     "resources": [
                         {
                             "uri": APP_URI,
-                            "name": "Gemini Neural Map 3D",
+                            "name": "Neural Brain 3D",
                             "description": "Self-contained 3D neural/synaptic visualizer for Gemini's live reasoning and tool graph.",
                             "mimeType": APP_MIME,
                             "_meta": {
@@ -1112,13 +1112,13 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                 s = snap["stats"]
                 if snap["mode"] == "empty":
                     summary = (
-                        "Opened Gemini Neural Map 3D visualizer. No local transcripts were found yet; "
+                        "Opened Neural Brain 3D visualizer. No local transcripts were found yet; "
                         "Demo Mode is available while waiting for live activity."
                     )
                 else:
                     state_lbl = "LIVE" if s["isRunning"] else "IDLE"
                     summary = (
-                        f"Opened Gemini Neural Map ({state_lbl}) for \"{snap['title']}\": "
+                        f"Opened Neural Brain ({state_lbl}) for \"{snap['title']}\": "
                         f"{s['neurons']} neurons, {s['synapses']} synapses, "
                         f"{s['thoughts']} thought steps, {s['tools']} tool calls."
                     )
@@ -1179,7 +1179,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Gemini Neural Map MCP Server")
+    parser = argparse.ArgumentParser(description="Neural Brain MCP Server")
     parser.add_argument("--brain_dir", action="append", default=[], help="Extra brain directory to scan")
     args = parser.parse_args()
     extra_roots = [os.path.expanduser(p) for p in args.brain_dir]

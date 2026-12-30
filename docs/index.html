@@ -4,7 +4,12 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Neural Brain — 3D Reasoning Visualizer for Antigravity</title>
-<meta name="description" content="Neural Brain is an interactive 3D synaptic visualizer that maps Gemini's live thinking stream, tool calls, files, concepts, and all-time token usage inside Google Antigravity." />
+<meta name="description" content="Neural Brain is an interactive 3D synaptic visualizer that maps Gemini's live thinking stream, tool calls, files, concepts, and all-time local token usage inside Google Antigravity." />
+<meta property="og:title" content="Neural Brain — 3D Reasoning Visualizer for Antigravity" />
+<meta property="og:description" content="Watch Gemini's live thinking stream, tool calls, touched files, concepts, and all-time local token usage as a glowing 3D brain." />
+<meta property="og:url" content="https://y0usifl9.github.io/Neural-Brain/" />
+<meta property="og:type" content="website" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cpath d='M64 26C55 20 41 22 36 31C26 32 19 41 22 52C15 58 15 71 23 78C23 89 32 98 44 97C49 104 59 106 64 100C69 106 79 104 84 97C96 98 105 89 105 78C113 71 113 58 106 52C109 41 102 32 92 31C87 22 73 20 64 26Z' fill='%231e1b4b' stroke='%23a78bfa' stroke-width='6'/%3E%3Ccircle cx='52' cy='57' r='8' fill='%23c084fc'/%3E%3Ccircle cx='76' cy='57' r='8' fill='%2338bdf8'/%3E%3C/svg%3E" />
 <style>
   :root {
     --bg: #040712;
@@ -284,7 +289,7 @@
   <!-- HERO -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v1.3</div>
+      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v1.4</div>
       <h1>Watch Gemini <span class="grad">think in 3D.</span></h1>
       <p class="lead">
         A zero-dependency Antigravity extension that renders Gemini's live reasoning stream, tool calls, files, concepts, and all-time token usage as a glowing, interactive 3D neural map.
@@ -384,12 +389,12 @@
       </div>
       <div class="install-label">Option 2 · Manual clone</div>
       <div class="code-block">
-        <code id="cmdGit">git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/gemini-neural-map</code>
+        <code id="cmdGit">git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/neural-brain</code>
         <button class="copy-btn" data-copy="cmdGit">Copy</button>
       </div>
       <p style="font-size:12.5px;color:var(--text-mute);margin:14px 0 0">
-        Open it from the Antigravity side pane <strong>"+"</strong> menu (<strong>Neural Map</strong>), the left sidebar, or by asking Gemini to <em>"Open Neural Brain"</em>.
-        On macOS GUI apps with a minimal <code>PATH</code>, replace <code>"python3"</code> in <code>mcp_config.json</code> with the output of <code>which python3</code>.
+        Open it from the Antigravity side pane <strong>"+"</strong> menu (<strong>Neural Brain</strong>), the left sidebar, or by asking Gemini to <em>"Open Neural Brain"</em>.
+        If <code>python3</code> isn't found (e.g. macOS GUI <code>PATH</code> or Windows <code>python</code>), set <code>"command"</code> in <code>mcp_config.json</code> to your full Python path.
       </p>
     </div>
   </section>

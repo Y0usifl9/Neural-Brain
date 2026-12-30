@@ -1,25 +1,29 @@
 <div align="center">
 
-<img src="assets/logo.svg" width="128" height="128" alt="Neural Brain logo" />
+<img src="assets/logo.svg" width="120" height="120" alt="Neural Brain logo" />
 
 # Neural Brain
 
 **Interactive 3D synaptic visualizer for Google Antigravity.**
 
-Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time token usage light up as a live 3D brain.
+Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time local token usage light up as a live 3D brain.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
-[![Version](https://img.shields.io/badge/Version-1.3.0-38bdf8?style=flat-square)](./plugin.json)
+[![Version](https://img.shields.io/badge/Version-1.4.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
 
-[Website](https://y0usifl9.github.io/Neural-Brain/) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Security](./SECURITY.md)
+[Website](https://y0usifl9.github.io/Neural-Brain/) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Changelog](./CHANGELOG.md) · [Security](./SECURITY.md)
+
+<br />
+
+<img src="assets/preview.svg" width="100%" alt="Neural Brain 3D interface preview" />
 
 </div>
 
 ---
 
-> **Transparency note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. **Neural Brain** visualizes Gemini's *observable* reasoning stream—thinking blocks, tool calls, subagents, touched files, shared concepts, and token counts—from Antigravity's local transcript logs.
+> **Transparency note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. **Neural Brain** visualizes Gemini's *observable* reasoning stream—thinking blocks, tool calls, subagents, touched files, shared concepts, and token counts—from Antigravity's local transcript logs. If local logs are absent or their layout changes, built-in **Demo Mode** keeps the visualizer usable.
 
 ## Features
 
@@ -44,15 +48,15 @@ agy plugin install https://github.com/Y0usifl9/Neural-Brain
 ### Option 2 · Manual install
 
 ```bash
-git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/gemini-neural-map
+git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/neural-brain
 ```
 
-> **macOS GUI tip:** If Antigravity cannot find `python3` in its GUI `PATH`, replace `"command": "python3"` in `mcp_config.json` with the full path from `which python3` (e.g. `/opt/homebrew/bin/python3` or `/Library/Frameworks/Python.framework/Versions/3.12/bin/python3`).
+> **Python path tip:** If Antigravity cannot find `python3` (common on minimal macOS GUI `PATH`s or Windows where Python is named `python`), replace `"command": "python3"` in `mcp_config.json` with the full path from `which python3` (or `where python` on Windows).
 
 ## Usage
 
-- **Side pane:** Click **"+"** in Antigravity's side pane and select **Neural Map**.
-- **Full page:** Open **Neural Map** from the left sidebar.
+- **Side pane:** Click **"+"** in Antigravity's side pane and select **Neural Brain**.
+- **Full page:** Open **Neural Brain** from the left sidebar.
 - **In chat:** Ask Gemini to *"Open Neural Brain for this conversation."*
 
 ## Controls
@@ -82,17 +86,20 @@ git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/
 
 ```text
 Neural-Brain/
-├── assets/logo.svg               # Brain-with-neurons logo
+├── assets/
+│   ├── logo.svg                  # Brain-with-neurons logo
+│   └── preview.svg               # 3D UI preview banner
 ├── docs/
 │   ├── index.html                # GitHub Pages landing site
 │   └── .nojekyll                 # Bypass Jekyll processing
 ├── server/neural_mcp.py          # Zero-dependency Python 3 MCP server
 ├── ui/neural_map.html            # Self-contained 3D visualizer (MCP App)
 ├── .github/workflows/
-│   ├── validate.yml              # CI: JSON, syntax & MCP smoke test
+│   ├── validate.yml              # CI: manifests, SVGs & MCP smoke test
 │   └── pages.yml                 # Optional GitHub Pages Actions workflow
 ├── mcp_config.json               # Stdio MCP server config
 ├── plugin.json                   # Antigravity plugin manifest
+├── CHANGELOG.md                  # Release history
 ├── SECURITY.md                   # Local-only privacy policy
 ├── LICENSE                       # MIT License
 └── README.md
@@ -101,12 +108,6 @@ Neural-Brain/
 ## Privacy & Security
 
 Neural Brain runs **100% locally**—no outbound network calls, no telemetry, and read-only access to your local Antigravity transcripts. See [SECURITY.md](./SECURITY.md) for details.
-
-## Validation
-
-```bash
-agy plugin validate --strict .
-```
 
 ## License
 

@@ -16,51 +16,55 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate JSON manifests
-        run: |
-          python3 -c '
-          import json
-          for path in ("plugin.json", "mcp_config.json"):
-              with open(path, encoding="utf-8") as f:
-                  json.load(f)
-              print(path, "OK")
-          '
-
-      - name: Syntax-check MCP server and run smoke test
+      - name: Validate manifests, SVGs, and MCP server
         run: |
           python3 -m py_compile server/neural_mcp.py
           python3 - <<'EOF'
-          import json, os, shutil, subprocess, tempfile
+          import json, os, re, shutil, subprocess, tempfile, xml.etree.ElementTree as ET
+
+          allowed = {
+              "name", "displayName", "version", "description", "logo",
+              "suggestedPrompts", "author", "homepage", "repository", "disabled",
+          }
+          with open("plugin.json", encoding="utf-8") as f:
+              pj = json.load(f)
+          extra = set(pj) - allowed
+          assert not extra, f"Unknown plugin.json fields: {extra}"
+          assert re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", pj["name"]), f"Bad name: {pj['name']}"
+          prompts = pj.get("suggestedPrompts", [])
+          assert 1 <= len(prompts) <= 3 and all(isinstance(p, str) and p.strip() for p in prompts)
+          with open("mcp_config.json", encoding="utf-8") as f:
+              mc = json.load(f)
+          assert "neural_brain" in mc.get("mcpServers", {})
+          for svg in ("assets/logo.svg", "assets/preview.svg"):
+              ET.parse(svg)
 
           tmp = tempfile.mkdtemp()
-          logs = os.path.join(tmp, "demo-conv", ".system_generated", "logs")
-          os.makedirs(logs)
-          with open(os.path.join(logs, "transcript.jsonl"), "w", encoding="utf-8") as f:
-              f.write(json.dumps({
-                  "step_index": 0,
-                  "source": "USER_EXPLICIT",
-                  "type": "USER_INPUT",
-                  "status": "DONE",
-                  "content": "<USER_REQUEST>smoke test</USER_REQUEST>"
-              }) + "\n")
+          for cid, inp, cac, outp in (("c1", 1000, 500, 200), ("c2", 2500, 3000, 750)):
+              logs = os.path.join(tmp, cid, ".system_generated", "logs")
+              os.makedirs(logs)
+              with open(os.path.join(logs, "transcript.jsonl"), "w", encoding="utf-8") as f:
+                  f.write(json.dumps({"step_index": 0, "source": "USER_EXPLICIT", "type": "USER_INPUT", "status": "DONE", "content": "<USER_REQUEST>smoke</USER_REQUEST>"}) + "\n")
+                  f.write(json.dumps({"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "status": "DONE", "input_tokens": inp, "cache_read_tokens": cac, "output_tokens": outp, "thinking": "ok"}) + "\n")
 
           proc = subprocess.Popen(
               ["python3", "-B", "-u", "server/neural_mcp.py", "--brain_dir", tmp],
-              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
           )
           msgs = [
               {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
               {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-              {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "ui://neural-map/app.html"}},
+              {"jsonrpc": "2.0", "id": 3, "method": "resources/read", "params": {"uri": "ui://neural-brain/app.html"}},
               {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_neural_state", "arguments": {}}},
           ]
           out, err = proc.communicate("\n".join(json.dumps(m) for m in msgs) + "\n", timeout=10)
           shutil.rmtree(tmp, ignore_errors=True)
           assert proc.returncode == 0, f"exit {proc.returncode}: {err}"
-          responses = [json.loads(line) for line in out.splitlines() if line.strip()]
-          assert len(responses) == 4, f"expected 4 responses, got {len(responses)}"
-          sc = responses[3]["result"]["structuredContent"]
-          ids = {n["id"] for n in sc["nodes"]}
-          assert "prompt-0" in ids and "thinking-live" in ids, f"unexpected nodes: {ids}"
-          print("MCP smoke test OK:", ids)
+          res = [json.loads(line) for line in out.splitlines() if line.strip()]
+          assert len(res) == 4
+          html = res[2]["result"]["contents"][0]["text"]
+          assert 0 < len(html.encode("utf-8")) < 10 * 1024 * 1024
+          at = res[3]["result"]["structuredContent"]["allTimeTokens"]
+          assert at == {"input": 3500, "cache": 3500, "output": 950, "total": 7950, "conversations": 2}, at
+          print("Validation passed:", pj["name"], pj["version"], at)
           EOF

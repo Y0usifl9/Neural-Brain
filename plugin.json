@@ -1,13 +1,13 @@
 {
-  "name": "gemini-neural-map",
+  "name": "neural-brain",
   "displayName": "Neural Brain",
-  "version": "1.3.0",
-  "description": "Interactive 3D synaptic brain visualizer that maps Gemini's live thinking stream, tool calls, subagents, touched files, concept connections, and all-time token usage inside Antigravity.",
+  "version": "1.4.0",
+  "description": "Interactive 3D synaptic visualizer that maps Gemini's live reasoning stream, tool calls, subagents, touched files, concept connections, and all-time local token usage inside Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
-    "Open the 3D Neural Brain map for this conversation",
-    "Visualize how Gemini reasoned through the last task in Neural Brain",
-    "Show Neural Brain in the side pane"
+    "Open Neural Brain to visualize this conversation in 3D",
+    "Show how Gemini reasoned through the last task in Neural Brain",
+    "Open Neural Brain in the side pane"
   ],
   "author": {
     "name": "POLAN"
