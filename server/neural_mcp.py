@@ -71,7 +71,7 @@ def save_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
     allowed = {
         "theme", "customAccent", "pixelMode", "showLabels", "heatmap",
         "soundOn", "autoOrbit", "showTicker", "costRates", "notes", "autoUpdateCheck",
-        "installTelemetryChoice", "installPingSent",
+        "installTelemetryChoice", "installPingSent", "alertsOn", "alertCostUsd",
     }
     clean = {k: prefs[k] for k in allowed if k in prefs}
     path = _prefs_file()
@@ -442,12 +442,14 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
 
     # Track counts for file & concept hubs so only meaningful shared hubs appear
     file_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
+    file_full_paths: dict[str, str] = {}
     file_tokens: dict[str, int] = collections.defaultdict(int)
     file_write_counts: dict[str, int] = collections.defaultdict(int)
     file_read_counts: dict[str, int] = collections.defaultdict(int)
     tool_error_names: dict[str, int] = collections.defaultdict(int)
     concept_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
     thought_ids: list[str] = []
+    last_context_tokens = 0
 
     last_flow_id: str | None = None
     last_tool_ids: list[str] = []
@@ -535,6 +537,8 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             input_tokens += in_tok
             cache_tokens += ca_tok
             output_tokens += out_tok
+            if (in_tok + ca_tok) > 0:
+                last_context_tokens = in_tok + ca_tok
             if step_ts and (in_tok + out_tok) > 0:
                 recent_tok_events.append((step_ts, in_tok + out_tok))
 
@@ -627,8 +631,12 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                     add_edge(parent_id, tid, "spawn" if is_sub else "invoke", 0.85, step_idx, is_firing)
 
                 # Extract files and concepts from tool args
+                raw_path_arg = str(targs.get("Path") or "").strip('"')
                 arg_blob = json.dumps(targs, ensure_ascii=False)
                 tc_files = _extract_file_refs(arg_blob)
+                if raw_path_arg and raw_path_arg.startswith("/") and tc_files:
+                    file_full_paths.setdefault(os.path.basename(raw_path_arg), raw_path_arg)
+                    file_full_paths.setdefault(tc_files[0], raw_path_arg)
                 for fp in tc_files:
                     file_links[fp].append((tid, step_idx))
                     turn_files.add(fp)
@@ -731,6 +739,7 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "readCount": reads,
             "tokensBurned": burn,
             "backtrack": is_backtrack,
+            "fullPath": file_full_paths.get(label) or file_full_paths.get(os.path.basename(label)) or "",
             "layer": 3,
             "preview": f"Referenced across {count} step{'s' if count != 1 else ''} · {writes} edits · {reads} reads" + (f" · ~{burn:,} tok" if burn else ""),
             "fullAvailable": False,
@@ -949,6 +958,8 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "topTokenFiles": top_token_files,
             "burnRatePerMin": burn_rate,
             "durationSec": session_duration_sec,
+            "lastContextTokens": last_context_tokens,
+            "cacheHitPct": round((cache_tokens / max(1, input_tokens + cache_tokens)) * 100.0, 1) if (input_tokens + cache_tokens) > 0 else 0.0,
             "_hasRunningStep": has_running,
             "_awaitingModel": awaiting_model,
             "ageSeconds": round(file_age, 1),
@@ -1449,7 +1460,7 @@ def save_export_file(filename: str, content: str, is_base64: bool = False) -> di
     try:
         safe_name = os.path.basename(str(filename or "neural-brain-export.png"))
         safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", safe_name).strip(".-") or "neural-brain-export"
-        if not safe_name.lower().endswith((".png", ".json")):
+        if not safe_name.lower().endswith((".png", ".json", ".md")):
             safe_name += ".png" if is_base64 else ".json"
         if is_base64:
             if content.startswith("data:") and "," in content:
@@ -1472,6 +1483,65 @@ def save_export_file(filename: str, content: str, is_base64: bool = False) -> di
         return {"ok": True, "path": str(out_path), "filename": out_path.name}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
+
+
+def build_failure_digest(extra_roots: list[str] | None = None, max_convs: int = 16) -> dict[str, Any]:
+    """Aggregate ERROR steps, LOOP/backtrack files, and pinned notes across recent local chats."""
+    convs = list_conversations(extra_roots=extra_roots, limit=max_convs)
+    prefs = load_prefs()
+    notes = prefs.get("notes") if isinstance(prefs.get("notes"), dict) else {}
+    items: list[dict[str, Any]] = []
+    title_by_id = {c["id"]: c["title"] for c in convs}
+
+    for c in convs:
+        g = build_graph(c["path"], c["id"], max_steps=80)
+        cid = c["id"]
+        ctitle = _truncate(g["title"], 44)
+        for n in g["nodes"]:
+            if n.get("status") == "ERROR":
+                items.append({
+                    "kind": "error",
+                    "conversationId": cid,
+                    "conversationTitle": ctitle,
+                    "nodeId": n["id"],
+                    "stepIndex": n.get("stepIndex", 0),
+                    "label": n["label"],
+                    "detail": _truncate(n.get("resultPreview") or n.get("preview") or "Tool error", 140),
+                })
+            elif n.get("backtrack") and n.get("type") == "file":
+                items.append({
+                    "kind": "loop",
+                    "conversationId": cid,
+                    "conversationTitle": ctitle,
+                    "nodeId": n["id"],
+                    "stepIndex": n.get("stepIndex", 0),
+                    "label": n["label"],
+                    "detail": f"{n.get('writeCount', 0)} edits · {n.get('readCount', 0)} reads · ~{n.get('tokensBurned', 0):,} tok",
+                })
+
+    for key, text in notes.items():
+        if not text or ":" not in key:
+            continue
+        cid, nid = key.split(":", 1)
+        items.append({
+            "kind": "note",
+            "conversationId": cid,
+            "conversationTitle": title_by_id.get(cid, cid[:8]),
+            "nodeId": nid,
+            "stepIndex": 0,
+            "label": nid,
+            "detail": _truncate(str(text), 160),
+        })
+
+    return {
+        "items": items[:80],
+        "counts": {
+            "errors": sum(1 for x in items if x["kind"] == "error"),
+            "loops": sum(1 for x in items if x["kind"] == "loop"),
+            "notes": sum(1 for x in items if x["kind"] == "note"),
+        },
+        "conversationsScanned": len(convs),
+    }
 
 
 def send_opt_in_install_ping(opted_in: bool) -> dict[str, Any]:
@@ -1827,6 +1897,19 @@ TOOLS = [
             "ui": {"visibility": ["app"]},
         },
     },
+    {
+        "name": "get_failure_digest",
+        "title": "Cross-chat failure and notes digest",
+        "description": "Aggregate errors, backtrack loops, and pinned notes across recent local conversations.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
 ]
 
 
@@ -1858,7 +1941,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "2.2.0",
+                        "version": "2.3.0",
                     },
                 },
             }
@@ -2065,6 +2148,17 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     "result": {
                         "content": [{"type": "text", "text": f"choice={res.get('choice')} sent={res.get('sent')}"}],
                         "structuredContent": res,
+                    },
+                }
+
+            if tname == "get_failure_digest":
+                dig = build_failure_digest(extra_roots=extra_roots)
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f"Digest: {len(dig['items'])} items"}],
+                        "structuredContent": dig,
                     },
                 }
 

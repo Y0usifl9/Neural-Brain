@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.3.0
+- **Cache Hit % & Context Meter**: Live `% hit` pill in the top bar plus a `context / 1M` progress bar inside **`⋯ → Stats`**.
+- **Click-to-Open File in Antigravity**: File hub Inspector now includes **`Open in Side Pane ↗`** using `com.google.antigravity/toggle-aux-pane`.
+- **Loop & Cost Alerts (`Alerts`)**: Opt-out toast + soft alert chime when a new backtrack loop fires or estimated session cost crosses your configurable `$` threshold.
+- **Cross-Chat Failure & Notes Digest (`⚑ Digest`)**: New `get_failure_digest` MCP tool aggregates errors, loops, and pinned notes across recent local chats with click-to-jump.
+- **Markdown Session Report (`📝 MD Report`)**: Saves a clean PR-ready `.md` summary straight to `~/Downloads/` via `save_export`.
+- **3D ↔ 2D Tree Layout (`2D Tree` / `T`)**, **Cinematic Follow Camera (`Follow` / `F`)**, **Age-Fade Coloring (`Age` / `A`)**, and **Keyboard Shortcuts Modal (`?`)**.
+
 ## 2.2.0
 - **Strictly opt-in, zero-ID anonymous install counter (default OFF)**: First-time users get a polite non-blocking prompt (`No thanks` / `Yes, count me`). Opting in sends a single zero-ID `+1` ping once; declining sends nothing. Toggleable anytime inside **`⋯ → Tools`**.
 - Added **`opt-in installs`** badge to `README.md` and transparent disclosure in `SECURITY.md`.

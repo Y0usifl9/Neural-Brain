@@ -9,7 +9,7 @@
 Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time local token usage light up as a live 3D brain.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
-[![Version](https://img.shields.io/badge/Version-2.2.0-38bdf8?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-2.3.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/Y0usifl9/Neural-Brain/total?style=flat-square&color=34d399)](https://github.com/Y0usifl9/Neural-Brain/releases)
@@ -37,7 +37,8 @@ Watch Gemini's thinking stream, tool calls, subagents, touched files, concept li
 - **All-time token tracker, estimated cost (`$`), daily & model charts** — Sums every `input`, `cache_read`, and `output` token across all local transcripts with editable $/1M rates, a 10-day bar chart, and a per-model breakdown.
 - **Live `tok/min` burn speedometer & Backtrack/Loop detection (`Loops`)** — Highlights fast token burn, repeatedly edited files, retried errors, and top token-burning files.
 - **Thinking Diff (`Compare Chats`) & Shareable Summary Card (`1200×630 PNG`)** — Compare any two conversations side-by-side or export a ready-to-share summary card.
-- **GitHub auto-update check (`⋯ → Tools`)** — Checks `plugin.json` on GitHub once per hour (zero user data sent, toggleable **`Auto: On / Off`**) with one-click **`Update Now`**.
+- **Cache Hit % meter, Loop/Cost Alerts & MD Report Export** — Live `% hit` pill + `context / 1M` bar, configurable `$`/loop alerts, and PR-ready `.md` reports saved to `~/Downloads/`.
+- **Cross-Chat Failure Digest, Open File in Side Pane & 2D Tree Layout** — Aggregate errors/loops/notes across chats, open touched files directly in Antigravity, toggle **3D ↔ 2D Tree** (`T`), **Follow Cam** (`F`), **Age-Fade** (`A`), and press **`?`** for shortcuts.
 - **Expandable Subagent Trees, Path/Regex Filter (`!exclude`), & Pinned Notes** — Expand spawned subagent transcripts in 3D, filter by regex, and pin golden notes onto any neuron.
 - **Export, sound, custom accent & Zen mode** — Download `PNG`/`JSON`, toggle opt-in Web Audio chimes/8-bit blips, pick any custom accent color with saved preferences, or press `H` / `Esc` for clean screenshot mode.
 - **5 live visual themes** — **Obsidian**, **Cyber**, **Solar**, **Arctic**, and **Daylight**.

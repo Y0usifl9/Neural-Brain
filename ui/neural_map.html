@@ -233,6 +233,37 @@
   .burn-pill.show { display: inline-flex; align-items: center; gap: 3px; }
   .burn-pill.warm { color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.13); }
   .burn-pill.hot { color: #fb7185; border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.15); animation: pulse 1s ease-in-out infinite; }
+  .cache-pill {
+    font-size: 9.5px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    color: #7dd3fc;
+    background: rgba(56, 189, 248, 0.1);
+    white-space: nowrap;
+  }
+  .ctx-bar-wrap { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); }
+  .ctx-bar { height: 5px; border-radius: 99px; background: rgba(148, 163, 184, 0.16); overflow: hidden; margin-top: 3px; }
+  .ctx-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #38bdf8, #c084fc); transition: width 0.25s ease; }
+  .kbd-grid { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; font-size: 11px; align-items: center; }
+  .kbd-key {
+    font-family: var(--mono); font-size: 10px; font-weight: 700;
+    padding: 2px 7px; border-radius: 6px;
+    border: 1px solid var(--border-bright);
+    background: rgba(148, 163, 184, 0.1);
+    color: var(--text); text-align: center;
+  }
+  .digest-item {
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, 0.05);
+    border-radius: 10px; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 3px;
+    cursor: pointer; text-align: left; width: 100%;
+    color: var(--text); font-family: var(--sans);
+  }
+  .digest-item:hover { border-color: var(--accent); background: rgba(192, 132, 252, 0.1); }
   .update-pill {
     display: none;
     align-items: center;
@@ -934,6 +965,7 @@
     <span id="modeTag" class="mode-tag demo">DEMO</span>
     <span class="top-div"></span>
     <button id="topAllTimeBtn" class="top-tok-btn" title="All-time local tokens & estimated cost (click for Stats)">— tok</button>
+    <span id="cachePill" class="cache-pill" title="Session cache hit rate" style="display:none">—% hit</span>
     <span id="burnPill" class="burn-pill" title="Live token burn rate (tokens per minute)">0/m</span>
     <button id="updatePill" class="update-pill" title="New version available on GitHub (click to update)">↑ Update</button>
   </div>
@@ -988,11 +1020,15 @@
       </div>
     </div>
     <div class="pop-row">
-      <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy">Galaxy</button>
+      <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy (G)">Galaxy</button>
+      <button id="btnTree2D" class="btn" title="Switch between 3D orbit & flat 2D tree (T)">2D Tree</button>
+      <button id="btnFollow" class="btn" title="Smoothly follow newly firing neurons (F)">Follow</button>
+      <button id="btnAgeFade" class="btn" title="Cool older steps while newest stay bright (A)">Age</button>
       <button id="btnHeat" class="btn" title="Color neurons by tokens & duration">Heat</button>
-      <button id="btnErrors" class="btn" title="Highlight errors & slow bottlenecks">Errors</button>
-      <button id="btnLoops" class="btn" title="Highlight backtracking, retries & repeatedly edited files">Loops</button>
+      <button id="btnErrors" class="btn" title="Highlight errors & slow bottlenecks (E)">Errors</button>
+      <button id="btnLoops" class="btn" title="Highlight backtracking, retries & repeatedly edited files (L)">Loops</button>
       <button id="btnSubTrees" class="btn active" title="Expand or collapse subagent child trees">Sub-Trees</button>
+      <button id="btnAlerts" class="btn active" title="Toast alert on loops, repeated errors & cost threshold">Alerts</button>
       <button id="btnSound" class="btn" title="Opt-in sound blips when neurons flash">Sound: Off</button>
       <button id="btnZen" class="btn" title="Hide all UI for screenshots (H / Esc)">Zen</button>
       <button id="btnMode" class="btn">Live</button>
@@ -1024,6 +1060,17 @@
         <label>In $/1M<input id="rateIn" type="number" step="0.05" min="0" value="1.25" /></label>
         <label>Cache $/1M<input id="rateCache" type="number" step="0.05" min="0" value="0.30" /></label>
         <label>Out $/1M<input id="rateOut" type="number" step="0.1" min="0" value="10.00" /></label>
+      </div>
+      <div class="ctx-bar-wrap">
+        <div class="pop-label" style="margin:0">
+          <span>Context &amp; Cache</span>
+          <span id="ctxLabel">—</span>
+        </div>
+        <div class="ctx-bar"><div id="ctxFill" class="ctx-fill" style="width:0%"></div></div>
+        <div class="accent-row" style="margin-top:5px">
+          <span>Alert above $</span>
+          <input id="alertCostInput" type="number" step="0.5" min="0" value="5" style="width:52px;background:rgba(148,163,184,0.09);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:10px;padding:2px 5px;font-family:var(--mono)" />
+        </div>
       </div>
       <svg id="tokChart" class="tok-chart" viewBox="0 0 220 36" preserveAspectRatio="none" aria-label="Daily token usage chart"></svg>
       <div id="modelSection" style="display:none;margin-top:7px;padding-top:6px;border-top:1px solid var(--border)">
@@ -1059,6 +1106,18 @@
         <span class="t">{} Graph JSON</span>
         <span class="d">Export raw nodes &amp; stats</span>
       </button>
+      <button id="btnExportMd" class="tool-card-btn">
+        <span class="t">📝 MD Report</span>
+        <span class="d">Save session summary .md</span>
+      </button>
+      <button id="btnOpenDigest" class="tool-card-btn">
+        <span class="t">⚑ Failure Digest</span>
+        <span class="d">Errors, loops &amp; notes</span>
+      </button>
+      <button id="btnOpenKeys" class="tool-card-btn" style="grid-column:span 2">
+        <span class="t">? Keyboard Shortcuts</span>
+        <span class="d">Quick keys (Space, P, N, T, F, G, L, E, A, H, R)</span>
+      </button>
     </div>
     <div>
       <div class="pop-label"><span>Pinned Step Notes</span><span id="notesCount">0</span></div>
@@ -1067,7 +1126,7 @@
     <div class="update-card">
       <div class="pop-label" style="margin:0">
         <span>Updates (GitHub)</span>
-        <span id="updateVerLabel">v2.2.0</span>
+        <span id="updateVerLabel">v2.3.0</span>
       </div>
       <div id="updateStatus" class="update-status">Checks plugin.json on GitHub (no user data sent).</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
@@ -1095,6 +1154,49 @@
       <select id="cmpSelectB" class="conv-select"></select>
     </div>
     <div id="compareBody" class="compare-body"></div>
+  </div>
+</div>
+
+<!-- Cross-Chat Failure & Notes Digest Modal -->
+<div id="digestBackdrop" class="modal-backdrop">
+  <div class="compare-modal glass" style="width:min(620px,100%)">
+    <div class="compare-head">
+      <span style="font-size:13px;font-weight:700">Cross-Chat Failure &amp; Notes Digest</span>
+      <button id="btnCloseDigest" class="btn icon">✕</button>
+    </div>
+    <div class="compare-body">
+      <div style="display:flex;gap:6px;align-items:center">
+        <input id="digestSearch" class="search-input" type="text" placeholder="Filter errors, loops, or notes…" />
+        <span id="digestCounts" style="font-size:10px;color:var(--text-mute);white-space:nowrap"></span>
+      </div>
+      <div id="digestList" style="display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Keyboard Shortcuts Modal -->
+<div id="keysBackdrop" class="modal-backdrop">
+  <div class="compare-modal glass" style="width:min(380px,100%)">
+    <div class="compare-head">
+      <span style="font-size:13px;font-weight:700">Keyboard Shortcuts</span>
+      <button id="btnCloseKeys" class="btn icon">✕</button>
+    </div>
+    <div class="compare-body">
+      <div class="kbd-grid">
+        <span class="kbd-key">Space</span><span>Play / pause replay</span>
+        <span class="kbd-key">P</span><span>Toggle Pixel Mode</span>
+        <span class="kbd-key">N</span><span>Show / hide neuron names</span>
+        <span class="kbd-key">T</span><span>Toggle 3D ↔ 2D Tree layout</span>
+        <span class="kbd-key">F</span><span>Toggle Cinematic Follow camera</span>
+        <span class="kbd-key">G</span><span>Toggle Multi-Chat Galaxy view</span>
+        <span class="kbd-key">A</span><span>Toggle Age-Fade coloring</span>
+        <span class="kbd-key">L</span><span>Toggle Backtrack Loops filter</span>
+        <span class="kbd-key">E</span><span>Toggle Errors / Bottlenecks filter</span>
+        <span class="kbd-key">H / Esc</span><span>Toggle / exit Zen screenshot mode</span>
+        <span class="kbd-key">R</span><span>Reset camera</span>
+        <span class="kbd-key">?</span><span>Open this shortcuts card</span>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -1395,12 +1497,29 @@
     return th.cats[cat] || '#60a5fa';
   }
 
+  function blendHex(hexA, hexB, t) {
+    const a = hexToRgb(hexA), b = hexToRgb(hexB);
+    const k = Math.max(0, Math.min(1, t));
+    const r = Math.round(a[0] + (b[0] - a[0]) * k);
+    const g = Math.round(a[1] + (b[1] - a[1]) * k);
+    const bl = Math.round(a[2] + (b[2] - a[2]) * k);
+    return `#${((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1)}`;
+  }
+
   function nodeColor(n) {
     if (n.status === 'ERROR') return '#f43f5e';
     if (state.heatmap) return heatColor(nodeHeat(n));
     const th = currentTheme();
-    if (state.customAccent && (n.type === 'thought' || n.category === 'think')) return state.customAccent;
-    return th.cats[n.category] || typeColor(n.type);
+    let base = (state.customAccent && (n.type === 'thought' || n.category === 'think'))
+      ? state.customAccent
+      : (th.cats[n.category] || typeColor(n.type));
+    if (state.ageFade && state.stepList.length > 1) {
+      const minS = state.stepList[0];
+      const maxS = state.stepList[state.stepList.length - 1];
+      const ratio = (Number(n.stepIndex ?? minS) - minS) / Math.max(1, maxS - minS);
+      base = blendHex(th.isDark ? '#334155' : '#94a3b8', base, 0.25 + ratio * 0.75);
+    }
+    return base;
   }
   function hexToRgb(hex) {
     const c = (hex || '#ffffff').replace('#', '');
@@ -1690,6 +1809,8 @@
       costRates: state.costRates,
       notes: state.notes,
       autoUpdateCheck: Boolean(state.autoUpdateCheck),
+      alertsOn: Boolean(state.alertsOn),
+      alertCostUsd: Number(state.alertCostUsd || 5),
     };
   }
   function applyLoadedPrefs(p) {
@@ -1712,6 +1833,15 @@
       state.autoUpdateCheck = p.autoUpdateCheck;
       const aub = document.getElementById('btnAutoUpdate');
       if (aub) { aub.textContent = p.autoUpdateCheck ? 'Auto: On' : 'Auto: Off'; aub.classList.toggle('active', p.autoUpdateCheck); }
+    }
+    if (typeof p.alertsOn === 'boolean') {
+      state.alertsOn = p.alertsOn;
+      document.getElementById('btnAlerts')?.classList.toggle('active', p.alertsOn);
+    }
+    if (typeof p.alertCostUsd === 'number' && p.alertCostUsd >= 0) {
+      state.alertCostUsd = p.alertCostUsd;
+      const ac = document.getElementById('alertCostInput');
+      if (ac) ac.value = String(p.alertCostUsd);
     }
     if (p.installTelemetryChoice === 'opted_in' || p.installTelemetryChoice === 'declined') {
       state.installTelemetryChoice = p.installTelemetryChoice;
@@ -1776,6 +1906,12 @@
     notes: {},
     autoUpdateCheck: true,
     installTelemetryChoice: '',
+    tree2D: false,
+    followCam: false,
+    ageFade: false,
+    alertsOn: true,
+    alertCostUsd: 5,
+    alertedIds: new Set(),
     soundOn: false,
     customAccent: '',
     zenMode: false,
@@ -1877,7 +2013,7 @@
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '2.2.0' },
+          appInfo: { name: 'Neural Brain', version: '2.3.0' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -2191,6 +2327,45 @@
     document.getElementById('statSynapses').textContent = String(snap.stats?.synapses || 0);
     document.getElementById('statTokens').textContent = fmtNum((snap.stats?.inputTokens || 0) + (snap.stats?.outputTokens || 0));
 
+    // Cache Hit % & Context Meter
+    const elCache = document.getElementById('cachePill');
+    const hitPct = snap.stats?.cacheHitPct || 0;
+    const ctxTok = snap.stats?.lastContextTokens || 0;
+    if (elCache) {
+      if (ctxTok > 0 || hitPct > 0) {
+        elCache.style.display = 'inline-flex';
+        elCache.textContent = `${Math.round(hitPct)}% hit`;
+        elCache.title = `Context: ${fmtNum(ctxTok)} / 1M · Cache hit: ${hitPct}%`;
+      } else {
+        elCache.style.display = 'none';
+      }
+    }
+    const elCtxLbl = document.getElementById('ctxLabel');
+    const elCtxFill = document.getElementById('ctxFill');
+    if (elCtxLbl && elCtxFill) {
+      const pct = Math.min(100, Math.round((ctxTok / 1000000) * 100));
+      elCtxLbl.textContent = `${fmtNum(ctxTok)} / 1M · ${hitPct}% hit`;
+      elCtxFill.style.width = `${pct}%`;
+    }
+
+    // Loop & Cost Alerts (fires once per new loop/threshold)
+    if (state.alertsOn && snap.mode === 'live') {
+      const sEst = estimateCost(snap.stats?.inputTokens, snap.stats?.cacheTokens, snap.stats?.outputTokens);
+      if (state.alertCostUsd > 0 && sEst >= state.alertCostUsd && !state.alertedIds.has(`cost:${snap.conversationId}`)) {
+        state.alertedIds.add(`cost:${snap.conversationId}`);
+        showToast(`Alert: Session crossed ${fmtCost(state.alertCostUsd)} est. (${fmtCost(sEst)})`, 4000);
+        playBlip({ status: 'ERROR' }, false);
+      }
+      for (const n of state.nodesMap.values()) {
+        if (n.backtrack && n.type === 'file' && !state.alertedIds.has(`loop:${snap.conversationId}:${n.id}`)) {
+          state.alertedIds.add(`loop:${snap.conversationId}:${n.id}`);
+          showToast(`Loop detected: ${n.label} (${n.writeCount || 0} edits / ${n.readCount || 0} reads)`, 3600);
+          playBlip({ status: 'ERROR' }, false);
+          break;
+        }
+      }
+    }
+
     // All-time token totals + estimated cost + model breakdown
     const at = snap.allTimeTokens;
     const elTopTok = document.getElementById('topAllTimeBtn');
@@ -2441,6 +2616,9 @@
       const extra = n.type === 'file' && n.tokensBurned ? `\nAttributed turn tokens: ~${n.tokensBurned.toLocaleString()} (split across files touched in each turn)` : '';
       const loopNote = n.backtrack ? `\nHeads-up: edited/read repeatedly (${n.writeCount || 0} edits, ${n.readCount || 0} reads) — possible backtrack/loop.` : '';
       html += `<div class="code-box">${escapeHtml((n.preview || '') + extra + loopNote)}</div>`;
+      if (n.type === 'file' && n.fullPath) {
+        html += `<button id="btnOpenFile" class="btn active" style="width:100%;justify-content:center;padding:5px 8px">Open in Side Pane ↗</button>`;
+      }
     }
 
     const neighborIds = new Set();
@@ -2484,6 +2662,20 @@
         if (state.collapsedSubs.has(n.id)) state.collapsedSubs.delete(n.id);
         else state.collapsedSubs.add(n.id);
         renderInspector(n, detail);
+      };
+    }
+    const openFileBtn = document.getElementById('btnOpenFile');
+    if (openFileBtn && n.fullPath) {
+      openFileBtn.onclick = async () => {
+        if (!state.hostConnected) { showToast('Open in Side Pane works inside Antigravity.'); return; }
+        try {
+          const uri = `file://${encodeURI(n.fullPath)}`;
+          const r = await bridge.request('com.google.antigravity/toggle-aux-pane', { tabType: 'fileView', uri });
+          if (r?.isError) showToast('Could not open file in side pane.');
+          else showToast(`Opened ${n.label}`);
+        } catch (_e) {
+          showToast('Side-pane file open not supported in this view.');
+        }
       };
     }
     const saveBtn = document.getElementById('btnSaveNote');
@@ -2910,12 +3102,176 @@
     document.body.classList.toggle('zen-mode', state.zenMode);
     if (state.zenMode) popover.classList.remove('open');
   }
+  document.getElementById('btnTree2D').onclick = (e) => {
+    state.tree2D = !state.tree2D;
+    e.currentTarget.classList.toggle('active', state.tree2D);
+    if (state.tree2D) {
+      state.autoOrbit = false;
+      document.getElementById('btnOrbit')?.classList.remove('active');
+      state.cam.targetYaw = 0; state.cam.targetPitch = 0;
+      state.cam.targetX = 0; state.cam.targetY = 0; state.cam.targetZ = 0;
+    } else {
+      state.cam.targetYaw = 0.55; state.cam.targetPitch = 0.25;
+    }
+  };
+  document.getElementById('btnFollow').onclick = (e) => {
+    state.followCam = !state.followCam;
+    e.currentTarget.classList.toggle('active', state.followCam);
+    if (state.followCam) showToast('Cinematic Follow Camera: On');
+  };
+  document.getElementById('btnAgeFade').onclick = (e) => {
+    state.ageFade = !state.ageFade;
+    e.currentTarget.classList.toggle('active', state.ageFade);
+  };
+  document.getElementById('btnAlerts').onclick = (e) => {
+    state.alertsOn = !state.alertsOn;
+    e.currentTarget.classList.toggle('active', state.alertsOn);
+    persistPrefs();
+  };
+  document.getElementById('alertCostInput').oninput = (e) => {
+    state.alertCostUsd = Math.max(0, Number(e.target.value) || 0);
+    persistPrefs();
+  };
+
+  // Markdown Session Report Export
+  document.getElementById('btnExportMd').onclick = () => {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const s = snap.stats || {};
+    const tot = (s.inputTokens || 0) + (s.cacheTokens || 0) + (s.outputTokens || 0);
+    const est = fmtCost(estimateCost(s.inputTokens, s.cacheTokens, s.outputTokens));
+    const dur = s.durationSec ? `${Math.floor(s.durationSec / 60)}m ${s.durationSec % 60}s` : 'live';
+    const files = Array.from(state.nodesMap.values()).filter((n) => n.type === 'file');
+    const errs = Array.from(state.nodesMap.values()).filter((n) => n.status === 'ERROR');
+    const loops = Array.from(state.nodesMap.values()).filter((n) => n.backtrack);
+    const thoughts = Array.from(state.nodesMap.values()).filter((n) => n.type === 'thought' && n.id !== 'thinking-live');
+    const prefix = `${snap.conversationId || 'demo'}:`;
+    const notes = Object.entries(state.notes || {}).filter(([k, v]) => k.startsWith(prefix) && v);
+
+    const lines = [
+      `# Neural Brain Report — ${snap.title || 'Gemini Session'}`,
+      ``,
+      `- **Model:** ${s.model || 'Gemini'}`,
+      `- **Duration:** ${dur}`,
+      `- **Neurons / Synapses:** ${s.neurons || 0} / ${s.synapses || 0}`,
+      `- **Tokens:** ${tot.toLocaleString()} (In: ${(s.inputTokens || 0).toLocaleString()}, Cache: ${(s.cacheTokens || 0).toLocaleString()}, Out: ${(s.outputTokens || 0).toLocaleString()})`,
+      `- **Cache Hit %:** ${s.cacheHitPct || 0}%`,
+      `- **Estimated Cost:** ${est}`,
+      `- **Errors / Backtrack Loops:** ${errs.length} / ${loops.length}`,
+      ``,
+      `## Files Touched (${files.length})`,
+      ...files.map((f) => `- \`${f.label}\` — ${f.writeCount || 0} edits, ${f.readCount || 0} reads${f.tokensBurned ? `, ~${f.tokensBurned.toLocaleString()} tok` : ''}${f.backtrack ? ' *(LOOP)*' : ''}`),
+      ``,
+      `## Key Reasoning Steps (${thoughts.length})`,
+      ...thoughts.slice(0, 12).map((t) => `- **${t.label}** (Step ${t.stepIndex}): ${t.preview || ''}`),
+    ];
+    if (errs.length) {
+      lines.push(``, `## Errors (${errs.length})`, ...errs.map((e) => `- **${e.label}** (Step ${e.stepIndex}): ${e.resultPreview || e.preview || ''}`));
+    }
+    if (notes.length) {
+      lines.push(``, `## Pinned Notes (${notes.length})`, ...notes.map(([k, v]) => `- \`${k.slice(prefix.length)}\`: ${v}`));
+    }
+    exportFile(`neural-brain-report-${Date.now()}.md`, lines.join('\n') + '\n', false);
+  };
+
+  // Cross-Chat Failure & Notes Digest Modal
+  const digestBackdrop = document.getElementById('digestBackdrop');
+  const digestList = document.getElementById('digestList');
+  const digestSearch = document.getElementById('digestSearch');
+  let digestCache = [];
+  function renderDigest() {
+    const q = (digestSearch.value || '').trim().toLowerCase();
+    const filtered = digestCache.filter((it) => !q || `${it.label} ${it.detail} ${it.conversationTitle} ${it.kind}`.toLowerCase().includes(q));
+    if (!filtered.length) {
+      digestList.innerHTML = `<div style="font-size:11px;color:var(--text-mute)">No errors, loops, or pinned notes found.</div>`;
+      return;
+    }
+    digestList.innerHTML = filtered.map((it) => {
+      const col = it.kind === 'error' ? '#f43f5e' : (it.kind === 'loop' ? '#fbbf24' : '#facc15');
+      return `<button class="digest-item" data-cid="${escapeHtml(it.conversationId)}" data-nid="${escapeHtml(it.nodeId)}">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
+          <span style="font-size:11px;font-weight:700"><span style="color:${col};text-transform:uppercase;font-size:9px;margin-right:5px">${escapeHtml(it.kind)}</span>${escapeHtml(it.label)}</span>
+          <span style="font-size:9.5px;color:var(--text-mute)">${escapeHtml(it.conversationTitle)}</span>
+        </div>
+        <span style="font-size:10px;color:var(--text-dim)">${escapeHtml(it.detail)}</span>
+      </button>`;
+    }).join('');
+    digestList.querySelectorAll('.digest-item').forEach((el) => {
+      el.onclick = () => {
+        const cid = el.getAttribute('data-cid');
+        const nid = el.getAttribute('data-nid');
+        digestBackdrop.classList.remove('open');
+        if (cid && cid !== 'demo') {
+          state.galaxyMode = false;
+          state.followLatest = false;
+          state.conversationId = cid;
+          state.mode = 'live';
+          pollState().then(() => { if (nid && state.nodesMap.has(nid)) selectNeuron(nid); });
+        } else if (nid && state.nodesMap.has(nid)) {
+          selectNeuron(nid);
+        }
+      };
+    });
+  }
+  document.getElementById('btnOpenDigest').onclick = async () => {
+    popover.classList.remove('open');
+    digestBackdrop.classList.add('open');
+    digestList.innerHTML = `<div style="font-size:11px;color:var(--text-mute)">Scanning local chats…</div>`;
+    if (state.hostHasTools) {
+      try {
+        const res = await bridge.callTool('get_failure_digest', {});
+        digestCache = res?.items || [];
+        const c = res?.counts || { errors: 0, loops: 0, notes: 0 };
+        document.getElementById('digestCounts').textContent = `${c.errors} err · ${c.loops} loop · ${c.notes} notes`;
+        renderDigest();
+        return;
+      } catch (_e) {}
+    }
+    digestCache = [];
+    for (const n of state.nodesMap.values()) {
+      if (n.status === 'ERROR' || n.backtrack || getNodeNote(n.id)) {
+        digestCache.push({
+          kind: n.status === 'ERROR' ? 'error' : (getNodeNote(n.id) ? 'note' : 'loop'),
+          conversationId: state.snapshot?.conversationId || 'demo',
+          conversationTitle: state.snapshot?.title || 'Demo',
+          nodeId: n.id, label: n.label, detail: getNodeNote(n.id) || n.preview || '',
+        });
+      }
+    }
+    document.getElementById('digestCounts').textContent = `${digestCache.length} items`;
+    renderDigest();
+  };
+  digestSearch.oninput = renderDigest;
+  document.getElementById('btnCloseDigest').onclick = () => digestBackdrop.classList.remove('open');
+  digestBackdrop.onclick = (e) => { if (e.target === digestBackdrop) digestBackdrop.classList.remove('open'); };
+
+  // Keyboard Shortcuts Modal
+  const keysBackdrop = document.getElementById('keysBackdrop');
+  document.getElementById('btnOpenKeys').onclick = () => { popover.classList.remove('open'); keysBackdrop.classList.add('open'); };
+  document.getElementById('btnCloseKeys').onclick = () => keysBackdrop.classList.remove('open');
+  keysBackdrop.onclick = (e) => { if (e.target === keysBackdrop) keysBackdrop.classList.remove('open'); };
+
   document.getElementById('btnZen').onclick = () => toggleZen(true);
   document.getElementById('btnExitZen').onclick = () => toggleZen(false);
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
-    if (e.key === 'Escape' && state.zenMode) toggleZen(false);
-    else if ((e.key === 'h' || e.key === 'H')) toggleZen();
+    if (e.key === 'Escape') {
+      if (keysBackdrop.classList.contains('open')) keysBackdrop.classList.remove('open');
+      else if (digestBackdrop.classList.contains('open')) digestBackdrop.classList.remove('open');
+      else if (cmpBackdrop.classList.contains('open')) cmpBackdrop.classList.remove('open');
+      else if (state.zenMode) toggleZen(false);
+    } else if (e.key === '?') keysBackdrop.classList.toggle('open');
+    else if (e.key === 'h' || e.key === 'H') toggleZen();
+    else if (e.key === 'p' || e.key === 'P') document.getElementById('btnPixel').click();
+    else if (e.key === 'n' || e.key === 'N') document.getElementById('btnNames').click();
+    else if (e.key === 't' || e.key === 'T') document.getElementById('btnTree2D').click();
+    else if (e.key === 'f' || e.key === 'F') document.getElementById('btnFollow').click();
+    else if (e.key === 'g' || e.key === 'G') document.getElementById('btnGalaxy').click();
+    else if (e.key === 'a' || e.key === 'A') document.getElementById('btnAgeFade').click();
+    else if (e.key === 'l' || e.key === 'L') document.getElementById('btnLoops').click();
+    else if (e.key === 'e' || e.key === 'E') document.getElementById('btnErrors').click();
+    else if (e.key === 'r' || e.key === 'R') document.getElementById('btnReset').click();
+    else if (e.key === ' ') { e.preventDefault(); document.getElementById('btnReplay').click(); }
   });
   document.getElementById('accentPicker').oninput = (e) => {
     state.customAccent = e.target.value;
@@ -3191,6 +3547,33 @@
       if (a.flash > 0) a.flash = Math.max(0, a.flash - dt * 1.45);
     }
 
+    if (state.tree2D) {
+      // Clean flat top-down DAG/Tree layout!
+      const rows = new Map();
+      for (const a of nodes) {
+        const key = a.type === 'prompt' ? -1 : (a.type === 'thought' ? Number(a.stepIndex ?? 0) : Number(a.stepIndex ?? 0));
+        if (!rows.has(key)) rows.set(key, []);
+        rows.get(key).push(a);
+      }
+      const sortedKeys = Array.from(rows.keys()).sort((x, y) => x - y);
+      const yGap = Math.max(46, Math.min(72, 340 / Math.max(1, sortedKeys.length)));
+      const yStart = -((sortedKeys.length - 1) * yGap) * 0.5;
+      sortedKeys.forEach((k, ri) => {
+        const group = rows.get(k);
+        const xGap = Math.min(115, 520 / Math.max(1, group.length));
+        const xStart = -((group.length - 1) * xGap) * 0.5;
+        group.forEach((a, ci) => {
+          const tx = xStart + ci * xGap;
+          const ty = yStart + ri * yGap;
+          a.x += (tx - a.x) * Math.min(1, dt * 6);
+          a.y += (ty - a.y) * Math.min(1, dt * 6);
+          a.z += (0 - a.z) * Math.min(1, dt * 6);
+          a.vx = a.vy = a.vz = 0;
+        });
+      });
+      return;
+    }
+
     // Stronger repulsion for cleaner airy spacing
     const repulse = 7800;
     for (let i = 0; i < nCount; i++) {
@@ -3329,7 +3712,15 @@
       }
     }
 
-    if (state.autoOrbit && !state.cam.dragging) state.cam.targetYaw += dt * 0.13;
+    if (state.autoOrbit && !state.cam.dragging && !state.tree2D) state.cam.targetYaw += dt * 0.13;
+    if (state.followCam && !state.cam.dragging) {
+      const liveNode = state.nodesMap.get('thinking-live') || Array.from(state.nodesMap.values()).reverse().find((n) => n.firing);
+      if (liveNode) {
+        state.cam.targetX += (liveNode.x * 0.65 - state.cam.targetX) * Math.min(1, dt * 2.2);
+        state.cam.targetY += (liveNode.y * 0.65 - state.cam.targetY) * Math.min(1, dt * 2.2);
+        state.cam.targetZ += (liveNode.z * 0.65 - state.cam.targetZ) * Math.min(1, dt * 2.2);
+      }
+    }
     const lerp = 1 - Math.exp(-8 * dt);
     state.cam.yaw += (state.cam.targetYaw - state.cam.yaw) * lerp;
     state.cam.pitch += (state.cam.targetPitch - state.cam.pitch) * lerp;
