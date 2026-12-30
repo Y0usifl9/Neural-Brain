@@ -1,0 +1,1149 @@
+#!/usr/bin/env python3
+"""Zero-dependency MCP stdio server for the Gemini Neural Map 3D visualizer.
+
+Reads local Antigravity conversation transcripts (transcript.jsonl / transcript_full.jsonl)
+and transforms Gemini's reasoning stream, tool calls, subagents, touched files, and
+concepts into a 3D neural/synaptic graph served as an MCP App.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import glob
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+APP_URI = "ui://neural-map/app.html"
+APP_MIME = "text/html;profile=mcp-app"
+DEFAULT_HTML = Path(__file__).resolve().parent.parent / "ui" / "neural_map.html"
+
+BRAIN_ROOTS = [
+    os.path.expanduser("~/.gemini/antigravity/brain"),
+    os.path.expanduser("~/.gemini/antigravity-ide/brain"),
+    os.path.expanduser("~/.gemini/antigravity-cli/brain"),
+]
+
+# In-memory parse cache: path -> (mtime, size, graph_dict)
+_GRAPH_CACHE: dict[str, tuple[float, int, dict[str, Any]]] = {}
+
+STOPWORDS = {
+    "the", "and", "for", "that", "this", "with", "from", "into", "will", "should",
+    "would", "could", "have", "has", "had", "been", "being", "were", "was", "are",
+    "not", "but", "what", "when", "where", "which", "while", "how", "why", "who",
+    "also", "just", "like", "then", "than", "more", "most", "some", "such", "only",
+    "very", "much", "make", "made", "need", "needs", "want", "wants", "using", "used",
+    "use", "user", "request", "initial", "step", "steps", "next", "first", "last",
+    "here", "there", "their", "them", "they", "your", "ours", "about", "after",
+    "before", "between", "through", "over", "under", "again", "both", "each", "many",
+    "check", "read", "write", "file", "files", "code", "tool", "tools", "call",
+    "calls", "path", "true", "false", "null", "none", "json", "text", "data",
+    "done", "info", "line", "lines", "list", "view", "open", "create", "update",
+    "build", "looks", "look", "seems", "good", "well", "great", "now", "let",
+    "lets", "keep", "work", "working", "run", "running", "start", "started",
+    "system", "model", "agent", "output", "input", "result", "results",
+}
+
+FILE_EXT_RE = re.compile(
+    r"(?:~|/|[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|jsonc|jsonl|md|html|css|svg|yaml|yml|toml|dart|go|rs|sh|zsh|txt|sql|env|cfg|ini|xml)\b"
+)
+BARE_FILE_RE = re.compile(
+    r"\b([A-Za-z0-9_-]{2,40}\.(?:py|js|ts|tsx|jsx|json|md|html|css|svg|yaml|yml|dart|go|rs|sh|jsonl))\b"
+)
+BACKTICK_RE = re.compile(r"`([A-Za-z][A-Za-z0-9_./:-]{2,32})`")
+TAG_STRIP_RE = re.compile(r"</?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>")
+
+
+def _log(msg: str) -> None:
+    sys.stderr.write(f"[neural-map] {msg}\n")
+    sys.stderr.flush()
+
+
+def _parse_iso(ts: str | None) -> float:
+    if not ts:
+        return 0.0
+    try:
+        if ts.endswith("Z"):
+            ts = ts[:-1] + "+00:00"
+        return datetime.fromisoformat(ts).timestamp()
+    except Exception:
+        return 0.0
+
+
+def _humanize_model(model: str | None) -> str:
+    if not model:
+        return "Gemini"
+    parts = [p for p in model.replace("_", "-").split("-") if p]
+    if not parts:
+        return model
+    return " ".join(p.capitalize() for p in parts)
+
+
+def _clean_user_prompt(raw: str) -> str:
+    if not raw:
+        return "User prompt"
+    m = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", raw, re.DOTALL)
+    text = m.group(1) if m else TAG_STRIP_RE.sub("", raw)
+    text = re.sub(r"\s+", " ", text).strip()
+    return text or "User prompt"
+
+
+def _truncate(text: str, limit: int = 240) -> str:
+    text = (text or "").strip()
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def _tool_category(name: str) -> str:
+    n = (name or "").lower()
+    if any(k in n for k in ("read", "list", "grep", "find", "glob", "view", "inspect")):
+        return "read"
+    if any(k in n for k in ("edit", "write", "create", "patch", "replace", "delete", "rm")):
+        return "write"
+    if any(k in n for k in ("command", "shell", "exec", "bash", "terminal", "task")):
+        return "exec"
+    if any(k in n for k in ("search", "web", "fetch", "browser", "curl", "http")):
+        return "search"
+    if any(k in n for k in ("subagent", "swarm", "message", "agent", "workflow")):
+        return "agent"
+    if any(k in n for k in ("update_steps", "update_focus", "ask_question", "schedule")):
+        return "meta"
+    return "tool"
+
+
+def _tool_short_label(name: str, args: dict[str, Any] | None) -> str:
+    args = args or {}
+    if name in ("read_file", "write_file", "edit_file"):
+        p = str(args.get("Path", "")).strip('"')
+        if p:
+            return f"{name.split('_')[0]}: {os.path.basename(p)}"
+    if name == "run_command":
+        summary = str(args.get("toolSummary", "")).strip('"')
+        if summary:
+            return _truncate(summary, 28)
+        cmd = str(args.get("CommandLine", "")).strip('"')
+        if cmd:
+            return _truncate(cmd.split()[0], 22)
+    if name == "search_web":
+        q = str(args.get("query", "")).strip('"')
+        if q:
+            return f"search: {_truncate(q, 20)}"
+    if name == "invoke_subagent":
+        role = str(args.get("Role", "")).strip('"')
+        if role:
+            return f"agent: {_truncate(role, 20)}"
+    return name
+
+
+def _extract_file_refs(text: str) -> list[str]:
+    if not text:
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    for m in FILE_EXT_RE.finditer(text):
+        p = m.group(0).strip('"\',;:()[]')
+        base = os.path.basename(p)
+        if not base or len(base) > 48:
+            continue
+        # Normalize to last 2 segments for compact uniqueness if generic name
+        parts = [seg for seg in p.replace("\\", "/").split("/") if seg and seg not in (".", "..")]
+        key = base.lower()
+        if base.lower() in ("skill.md", "readme.md", "index.js", "index.ts", "plugin.json", "main.py"):
+            label = "/".join(parts[-2:]) if len(parts) >= 2 else base
+            key = label.lower()
+        else:
+            label = base
+        if key not in seen:
+            seen.add(key)
+            found.append(label)
+    if not found:
+        for m in BARE_FILE_RE.finditer(text):
+            base = m.group(1)
+            key = base.lower()
+            if key not in seen:
+                seen.add(key)
+                found.append(base)
+    return found[:6]
+
+
+def _extract_concepts(text: str) -> list[str]:
+    if not text:
+        return []
+    found: list[str] = []
+    seen: set[str] = set()
+    # Prefer backticked identifiers/concepts first
+    for m in BACKTICK_RE.finditer(text):
+        tok = m.group(1).strip("._-:/")
+        low = tok.lower()
+        if len(tok) < 3 or low in STOPWORDS or "/" in tok or tok.endswith((".py", ".js", ".json", ".md", ".html")):
+            continue
+        if low not in seen:
+            seen.add(low)
+            found.append(tok)
+    # Extract capitalized technical terms / phrases / words
+    for m in re.finditer(r"\b([A-Za-z][A-Za-z0-9_-]{3,24})\b", text):
+        tok = m.group(1)
+        low = tok.lower()
+        if low in STOPWORDS or low.isdigit():
+            continue
+        if "." in tok:
+            continue
+        # Favor camelCase, snake_case, kebab-case, acronyms, or domain terms
+        if (
+            "_" in tok
+            or "-" in tok
+            or (any(c.isupper() for c in tok[1:]) and any(c.islower() for c in tok))
+            or (tok.isupper() and len(tok) <= 8)
+            or low in (
+                "mcp", "plugin", "webgl", "canvas", "three", "graphify", "neurons",
+                "neuron", "synapse", "neural", "thinking", "transcript", "iframe",
+                "sandbox", "protocol", "python", "server", "visualizer", "camera",
+                "physics", "force", "shader", "bloom", "cluster", "subagent", "hooks",
+                "gemini", "antigravity", "json", "rpc", "csp", "theme", "timeline",
+                "animation", "context", "tokens", "memory", "architecture", "database",
+                "auth", "api", "endpoint", "layout", "render", "browser", "flutter",
+            )
+        ):
+            if low not in seen:
+                seen.add(low)
+                found.append(tok)
+    return found[:8]
+
+
+def _parse_json_line(line: str) -> dict[str, Any] | None:
+    line = line.strip()
+    if not line:
+        return None
+    try:
+        obj = json.loads(line)
+        return obj if isinstance(obj, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def _get_brain_roots(extra_roots: list[str] | None = None) -> list[str]:
+    roots: list[str] = []
+    if extra_roots:
+        roots.extend(extra_roots)
+    env_root = os.environ.get("ANTIGRAVITY_BRAIN_DIR")
+    if env_root:
+        roots.append(os.path.expanduser(env_root))
+    roots.extend(BRAIN_ROOTS)
+    out: list[str] = []
+    seen: set[str] = set()
+    for r in roots:
+        if r and r not in seen and os.path.isdir(r):
+            seen.add(r)
+            out.append(r)
+    return out
+
+
+def _read_title_fast(path: str) -> tuple[str, bool]:
+    title = ""
+    is_running = False
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            for i, line in enumerate(f):
+                if i > 12:
+                    break
+                obj = _parse_json_line(line)
+                if not obj:
+                    continue
+                if obj.get("type") == "USER_INPUT":
+                    title = _truncate(_clean_user_prompt(str(obj.get("content", ""))), 56)
+                    break
+        # Check tail for RUNNING status
+        size = os.path.getsize(path)
+        with open(path, "rb") as f:
+            if size > 8192:
+                f.seek(size - 8192)
+            tail = f.read().decode("utf-8", errors="replace").splitlines()
+        for line in reversed(tail[-5:]):
+            obj = _parse_json_line(line)
+            if obj:
+                is_running = obj.get("status") == "RUNNING"
+                break
+    except Exception:
+        pass
+    return title or "Conversation", is_running
+
+
+def list_conversations(extra_roots: list[str] | None = None, limit: int = 24) -> list[dict[str, Any]]:
+    items: list[tuple[float, dict[str, Any]]] = []
+    now = time.time()
+    seen_ids: set[str] = set()
+
+    for root in _get_brain_roots(extra_roots):
+        pattern = os.path.join(root, "*", ".system_generated", "logs", "transcript.jsonl")
+        for path in glob.glob(pattern):
+            try:
+                st = os.stat(path)
+            except OSError:
+                continue
+            conv_id = os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(path))))
+            if conv_id in seen_ids:
+                continue
+            seen_ids.add(conv_id)
+            title, running = _read_title_fast(path)
+            age = max(0.0, now - st.st_mtime)
+            items.append((
+                st.st_mtime,
+                {
+                    "id": conv_id,
+                    "title": title,
+                    "mtime": st.st_mtime,
+                    "ageSeconds": round(age, 1),
+                    "sizeBytes": st.st_size,
+                    "isActive": bool(running or age < 12.0),
+                    "path": path,
+                },
+            ))
+
+    items.sort(key=lambda pair: pair[0], reverse=True)
+    return [pair[1] for pair in items[:limit]]
+
+
+def _resolve_conversation(conv_id: str | None, extra_roots: list[str] | None = None) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    convs = list_conversations(extra_roots=extra_roots)
+    if not convs:
+        return None, []
+    if conv_id:
+        for c in convs:
+            if c["id"] == conv_id:
+                return c, convs
+    return convs[0], convs
+
+
+def _safe_str_args(raw_args: Any) -> dict[str, Any]:
+    if not isinstance(raw_args, dict):
+        return {}
+    out: dict[str, Any] = {}
+    for k, v in raw_args.items():
+        if isinstance(v, str) and len(v) >= 2 and v[0] == '"' and v[-1] == '"':
+            try:
+                out[k] = json.loads(v)
+                continue
+            except Exception:
+                pass
+        out[k] = v
+    return out
+
+
+def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]:
+    st = os.stat(path)
+    cached = _GRAPH_CACHE.get(path)
+    now = time.time()
+    if cached and cached[0] == st.st_mtime and cached[1] == st.st_size:
+        result = dict(cached[2])
+        age = max(0.0, now - st.st_mtime)
+        stats = dict(result["stats"])
+        stats["ageSeconds"] = round(age, 1)
+        awaiting = bool(stats.get("_awaitingModel")) and age < 90.0
+        stats["isRunning"] = bool(stats.get("_hasRunningStep") or awaiting or age < 12.0)
+        result["stats"] = stats
+        if not awaiting and any(n["id"] == "thinking-live" for n in result["nodes"]):
+            result["nodes"] = [n for n in result["nodes"] if n["id"] != "thinking-live"]
+            result["edges"] = [e for e in result["edges"] if e["source"] != "thinking-live" and e["target"] != "thinking-live"]
+            stats["neurons"] = len(result["nodes"])
+            stats["synapses"] = len(result["edges"])
+        return result
+
+    steps: list[dict[str, Any]] = []
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            obj = _parse_json_line(line)
+            if obj is not None:
+                steps.append(obj)
+
+    # Keep the most recent max_steps for smooth rendering on huge conversations
+    if len(steps) > max_steps:
+        steps = steps[-max_steps:]
+
+    nodes: dict[str, dict[str, Any]] = {}
+    edges: list[dict[str, Any]] = []
+    edge_keys: set[tuple[str, str, str]] = set()
+
+    def add_edge(src: str, dst: str, kind: str, strength: float, step_idx: int, active: bool = False) -> None:
+        if not src or not dst or src == dst:
+            return
+        if src not in nodes or dst not in nodes:
+            return
+        key = (src, dst, kind)
+        if key in edge_keys:
+            return
+        edge_keys.add(key)
+        edges.append({
+            "source": src,
+            "target": dst,
+            "kind": kind,
+            "strength": round(strength, 3),
+            "stepIndex": step_idx,
+            "active": active,
+        })
+
+    # Track counts for file & concept hubs so only meaningful shared hubs appear
+    file_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
+    concept_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
+    thought_ids: list[str] = []
+
+    last_flow_id: str | None = None
+    last_tool_ids: list[str] = []
+    thought_counter = 0
+    tool_counter = 0
+    subagent_counter = 0
+    input_tokens = 0
+    cache_tokens = 0
+    output_tokens = 0
+    active_model = ""
+    has_running = False
+    latest_thinking: dict[str, Any] | None = None
+    last_step_at = ""
+    max_step_idx = 0
+    title = "Conversation"
+
+    for entry in steps:
+        step_idx = int(entry.get("step_index", len(nodes)))
+        max_step_idx = max(max_step_idx, step_idx)
+        stype = str(entry.get("type", ""))
+        source = str(entry.get("source", ""))
+        status = str(entry.get("status", "DONE"))
+        created_at = str(entry.get("created_at", ""))
+        if created_at:
+            last_step_at = created_at
+        step_ts = _parse_iso(created_at)
+        is_recent = (now - step_ts) < 12.0 if step_ts else (now - st.st_mtime) < 12.0
+        is_firing = status == "RUNNING" or (is_recent and step_idx >= max_step_idx - 2)
+        if status == "RUNNING":
+            has_running = True
+
+        truncated_fields = entry.get("truncated_fields") or []
+        model = str(entry.get("model") or "")
+        if model:
+            active_model = _humanize_model(model)
+
+        if stype == "USER_INPUT" or source == "USER_EXPLICIT":
+            clean = _clean_user_prompt(str(entry.get("content", "")))
+            if title == "Conversation":
+                title = _truncate(clean, 56)
+            nid = f"prompt-{step_idx}"
+            nodes[nid] = {
+                "id": nid,
+                "label": _truncate(clean, 26),
+                "type": "prompt",
+                "category": "user",
+                "stepIndex": step_idx,
+                "createdAt": created_at,
+                "status": status,
+                "firing": is_firing,
+                "weight": 2.4,
+                "layer": 0,
+                "preview": _truncate(clean, 280),
+                "fullAvailable": bool(truncated_fields),
+            }
+            if last_flow_id:
+                add_edge(last_flow_id, nid, "flow", 0.5, step_idx, is_firing)
+            last_flow_id = nid
+            last_tool_ids = []
+            for c in _extract_concepts(clean):
+                concept_links[c].append((nid, step_idx))
+            for fp in _extract_file_refs(clean):
+                file_links[fp].append((nid, step_idx))
+            continue
+
+        if stype == "PLANNER_RESPONSE":
+            thinking = str(entry.get("thinking") or "").strip()
+            tool_calls = entry.get("tool_calls") or []
+            content = str(entry.get("content") or "").strip()
+            in_tok = int(entry.get("input_tokens") or 0)
+            ca_tok = int(entry.get("cache_read_tokens") or 0)
+            out_tok = int(entry.get("output_tokens") or 0)
+            input_tokens += in_tok
+            cache_tokens += ca_tok
+            output_tokens += out_tok
+
+            parent_id = last_flow_id
+
+            if thinking or (not tool_calls and content):
+                thought_counter += 1
+                nid = f"thought-{step_idx}"
+                t_text = thinking or content
+                is_final_reply = bool(not thinking and not tool_calls and content)
+                tok_scale = min(1.8, max(0.0, out_tok / 800.0))
+                nodes[nid] = {
+                    "id": nid,
+                    "label": f"Reply #{thought_counter}" if is_final_reply else f"Thought #{thought_counter}",
+                    "type": "thought",
+                    "category": "reply" if is_final_reply else "think",
+                    "stepIndex": step_idx,
+                    "createdAt": created_at,
+                    "model": active_model or "Gemini",
+                    "status": status,
+                    "firing": is_firing,
+                    "weight": round(1.5 + tok_scale * 0.7, 2),
+                    "layer": 1,
+                    "tokens": {"in": in_tok, "cache": ca_tok, "out": out_tok},
+                    "preview": _truncate(t_text, 300),
+                    "fullAvailable": bool(truncated_fields or len(t_text) > 290),
+                }
+                thought_ids.append(nid)
+                if parent_id:
+                    add_edge(parent_id, nid, "flow", 0.9, step_idx, is_firing)
+                for tid in last_tool_ids:
+                    add_edge(tid, nid, "return", 0.55, step_idx, is_firing)
+                parent_id = nid
+                last_flow_id = nid
+                last_tool_ids = []
+
+                if thinking:
+                    latest_thinking = {
+                        "nodeId": nid,
+                        "stepIndex": step_idx,
+                        "text": _truncate(thinking, 380),
+                        "model": active_model or "Gemini",
+                        "createdAt": created_at,
+                        "firing": is_firing,
+                    }
+
+                for fp in _extract_file_refs(t_text):
+                    file_links[fp].append((nid, step_idx))
+                for c in _extract_concepts(t_text):
+                    concept_links[c].append((nid, step_idx))
+            else:
+                # Planning turn with only tool calls (no explicit thinking text)
+                last_tool_ids = []
+
+            new_tools: list[str] = []
+            for idx_tc, tc in enumerate(tool_calls):
+                if not isinstance(tc, dict):
+                    continue
+                tname = str(tc.get("name") or "tool")
+                targs = _safe_str_args(tc.get("args"))
+                tool_counter += 1
+                is_sub = tname == "invoke_subagent"
+                if is_sub:
+                    subagent_counter += 1
+                tid = f"tool-{step_idx}-{idx_tc}"
+                cat = _tool_category(tname)
+                label = _tool_short_label(tname, targs)
+                args_preview = _truncate(json.dumps(targs, ensure_ascii=False), 240) if targs else ""
+                nodes[tid] = {
+                    "id": tid,
+                    "label": label,
+                    "type": "subagent" if is_sub else "tool",
+                    "category": "agent" if is_sub else cat,
+                    "toolName": tname,
+                    "stepIndex": step_idx,
+                    "callIndex": idx_tc,
+                    "createdAt": created_at,
+                    "status": status,
+                    "firing": is_firing,
+                    "weight": 1.85 if is_sub else 1.25,
+                    "layer": 5 if is_sub else 2,
+                    "preview": args_preview,
+                    "fullAvailable": True,
+                }
+                new_tools.append(tid)
+                if parent_id:
+                    add_edge(parent_id, tid, "spawn" if is_sub else "invoke", 0.85, step_idx, is_firing)
+
+                # Extract files and concepts from tool args
+                arg_blob = json.dumps(targs, ensure_ascii=False)
+                for fp in _extract_file_refs(arg_blob):
+                    file_links[fp].append((tid, step_idx))
+                for c in _extract_concepts(arg_blob):
+                    concept_links[c].append((tid, step_idx))
+
+            last_tool_ids = new_tools
+            continue
+
+        if stype == "GENERIC":
+            # Attach status/error info to the preceding tool call neuron if possible
+            exit_code = entry.get("exit_code")
+            content = str(entry.get("content") or "")
+            if last_tool_ids:
+                # Match FIFO if possible by counting completed tool outputs
+                target_id = last_tool_ids[min(len(last_tool_ids) - 1, 0)]
+                if len(last_tool_ids) > 1:
+                    # Try rotating so each generic step updates a distinct sibling
+                    for cand in last_tool_ids:
+                        if nodes[cand].get("_resultStep") is None:
+                            target_id = cand
+                            break
+                node = nodes[target_id]
+                node["_resultStep"] = step_idx
+                node["status"] = "ERROR" if (exit_code not in (None, 0)) else status
+                if status == "RUNNING":
+                    node["firing"] = True
+                snippet = _truncate(content.replace("\r", ""), 200)
+                if snippet:
+                    node["resultPreview"] = snippet
+                    node["fullAvailable"] = True
+            # Also track mentioned file paths sparingly
+            if "Created At:" in content or "Showing lines" in content:
+                continue
+            continue
+
+    # Materialize top file hub neurons (capped at 12 to keep the 3D map uncluttered)
+    sorted_files = sorted(
+        file_links.items(),
+        key=lambda kv: (len({nid for nid, _ in kv[1]}), kv[0]),
+        reverse=True,
+    )[:12]
+    for label, refs in sorted_files:
+        unique_refs: list[tuple[str, int]] = []
+        seen_n: set[str] = set()
+        for nid, si in refs:
+            if nid not in seen_n and nid in nodes:
+                seen_n.add(nid)
+                unique_refs.append((nid, si))
+        if not unique_refs:
+            continue
+        fid = f"file-{re.sub(r'[^a-zA-Z0-9]+', '-', label.lower()).strip('-')}"
+        first_step = min(si for _, si in unique_refs)
+        last_step = max(si for _, si in unique_refs)
+        count = len(unique_refs)
+        nodes[fid] = {
+            "id": fid,
+            "label": label,
+            "type": "file",
+            "category": "file",
+            "stepIndex": first_step,
+            "lastUsedStep": last_step,
+            "status": "DONE",
+            "firing": any(nodes[nid]["firing"] for nid, _ in unique_refs),
+            "weight": round(min(2.2, 1.0 + count * 0.24), 2),
+            "count": count,
+            "layer": 3,
+            "preview": f"Referenced across {count} neural step{'s' if count != 1 else ''}: {label}",
+            "fullAvailable": False,
+        }
+        for nid, si in unique_refs:
+            add_edge(nid, fid, "touch", 0.45 + min(0.4, count * 0.08), si, nodes[nid]["firing"])
+
+    # Materialize top concept hubs (shared across >=2 steps when available, capped at 10)
+    sorted_concepts = sorted(
+        concept_links.items(),
+        key=lambda kv: (len({nid for nid, _ in kv[1]}), kv[0]),
+        reverse=True,
+    )
+    added_concepts = 0
+    for label, refs in sorted_concepts:
+        if added_concepts >= 10:
+            break
+        unique_refs = []
+        seen_n = set()
+        for nid, si in refs:
+            if nid not in seen_n and nid in nodes:
+                seen_n.add(nid)
+                unique_refs.append((nid, si))
+        if len(unique_refs) < 2 and len(sorted_concepts) > 6:
+            continue
+        if not unique_refs:
+            continue
+        cid = f"concept-{re.sub(r'[^a-zA-Z0-9]+', '-', label.lower()).strip('-')}"
+        if cid in nodes:
+            continue
+        first_step = min(si for _, si in unique_refs)
+        last_step = max(si for _, si in unique_refs)
+        count = len(unique_refs)
+        nodes[cid] = {
+            "id": cid,
+            "label": label,
+            "type": "concept",
+            "category": "concept",
+            "stepIndex": first_step,
+            "lastUsedStep": last_step,
+            "status": "DONE",
+            "firing": any(nodes[nid]["firing"] for nid, _ in unique_refs),
+            "weight": round(min(2.0, 0.95 + count * 0.22), 2),
+            "count": count,
+            "layer": 3,
+            "preview": f"Concept linked to {count} reasoning step{'s' if count != 1 else ''}",
+            "fullAvailable": False,
+        }
+        for nid, si in unique_refs:
+            add_edge(nid, cid, "touch", 0.32 + min(0.35, count * 0.08), si, nodes[nid]["firing"])
+        added_concepts += 1
+
+    # Skip redundant sequential cooccur edges so flow + shared-hub synapses stay crisp and airy
+
+    # Synthesize a live pulsing thinking neuron as soon as a prompt or tool result lands
+    last_entry_type = str(steps[-1].get("type", "")) if steps else ""
+    last_entry_status = str(steps[-1].get("status", "DONE")) if steps else "DONE"
+    file_age = max(0.0, now - st.st_mtime)
+    awaiting_model = bool(
+        steps
+        and file_age < 90.0
+        and (
+            last_entry_type in ("USER_INPUT", "GENERIC")
+            or (last_entry_type == "PLANNER_RESPONSE" and last_entry_status == "RUNNING")
+        )
+    )
+    if awaiting_model and last_entry_type in ("USER_INPUT", "GENERIC"):
+        live_step = max_step_idx + 1
+        max_step_idx = live_step
+        live_id = "thinking-live"
+        nodes[live_id] = {
+            "id": live_id,
+            "label": "Thinking…",
+            "type": "thought",
+            "category": "think",
+            "stepIndex": live_step,
+            "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "model": active_model or "Gemini",
+            "status": "RUNNING",
+            "firing": True,
+            "weight": 2.35,
+            "layer": 1,
+            "preview": "Gemini received your prompt and is actively reasoning…",
+            "fullAvailable": False,
+        }
+        if last_flow_id and last_flow_id in nodes:
+            add_edge(last_flow_id, live_id, "flow", 0.95, live_step, True)
+        for tid in last_tool_ids:
+            if tid in nodes:
+                add_edge(tid, live_id, "return", 0.7, live_step, True)
+        latest_thinking = {
+            "nodeId": live_id,
+            "stepIndex": live_step,
+            "text": "Gemini is thinking…",
+            "model": active_model or "Gemini",
+            "createdAt": nodes[live_id]["createdAt"],
+            "firing": True,
+        }
+
+    # Strip internal scratch keys before returning
+    clean_nodes = []
+    for n in nodes.values():
+        n.pop("_resultStep", None)
+        clean_nodes.append(n)
+
+    # Degree calculation for visual scaling
+    deg: dict[str, int] = collections.defaultdict(int)
+    for e in edges:
+        deg[e["source"]] += 1
+        deg[e["target"]] += 1
+    for n in clean_nodes:
+        n["degree"] = deg.get(n["id"], 0)
+
+    step_list = sorted({int(n.get("stepIndex", 0)) for n in clean_nodes})
+    is_running = bool(has_running or awaiting_model or file_age < 12.0)
+    result = {
+        "conversationId": conv_id,
+        "title": title,
+        "mode": "live",
+        "nodes": clean_nodes,
+        "edges": edges,
+        "maxStep": max_step_idx,
+        "stepList": step_list,
+        "latestThinking": latest_thinking,
+        "stats": {
+            "neurons": len(clean_nodes),
+            "synapses": len(edges),
+            "thoughts": thought_counter + (1 if awaiting_model and last_entry_type in ("USER_INPUT", "GENERIC") else 0),
+            "tools": tool_counter,
+            "files": sum(1 for n in clean_nodes if n["type"] == "file"),
+            "concepts": sum(1 for n in clean_nodes if n["type"] == "concept"),
+            "subagents": subagent_counter,
+            "inputTokens": input_tokens,
+            "cacheTokens": cache_tokens,
+            "outputTokens": output_tokens,
+            "isRunning": is_running,
+            "_hasRunningStep": has_running,
+            "_awaitingModel": awaiting_model,
+            "ageSeconds": round(file_age, 1),
+            "lastStepAt": last_step_at,
+            "model": active_model or "Gemini",
+        },
+        "updatedAt": st.st_mtime,
+    }
+    _GRAPH_CACHE[path] = (st.st_mtime, st.st_size, result)
+    return result
+
+
+def get_step_detail(
+    conv_id: str | None,
+    step_index: int,
+    call_index: int | None = None,
+    extra_roots: list[str] | None = None,
+) -> dict[str, Any]:
+    conv, _ = _resolve_conversation(conv_id, extra_roots=extra_roots)
+    if not conv:
+        return {"error": "No conversation found."}
+    base_path = Path(conv["path"])
+    full_path = base_path.with_name("transcript_full.jsonl")
+    target_path = full_path if full_path.exists() else base_path
+
+    try:
+        with open(target_path, "r", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                obj = _parse_json_line(line)
+                if not obj:
+                    continue
+                if int(obj.get("step_index", -1)) != step_index:
+                    continue
+                tool_calls = obj.get("tool_calls") or []
+                detail: dict[str, Any] = {
+                    "conversationId": conv["id"],
+                    "stepIndex": step_index,
+                    "type": obj.get("type", ""),
+                    "status": obj.get("status", "DONE"),
+                    "createdAt": obj.get("created_at", ""),
+                    "model": _humanize_model(obj.get("model")),
+                    "inputTokens": int(obj.get("input_tokens") or 0),
+                    "cacheReadTokens": int(obj.get("cache_read_tokens") or 0),
+                    "outputTokens": int(obj.get("output_tokens") or 0),
+                    "thinking": str(obj.get("thinking") or "").strip(),
+                    "content": _truncate(_clean_user_prompt(str(obj.get("content") or "")) if obj.get("type") == "USER_INPUT" else str(obj.get("content") or ""), 6000),
+                }
+                if call_index is not None and 0 <= call_index < len(tool_calls):
+                    tc = tool_calls[call_index]
+                    detail["toolCall"] = {
+                        "name": tc.get("name", ""),
+                        "args": _safe_str_args(tc.get("args")),
+                    }
+                    # Grab corresponding generic output step right after this planner response
+                    outputs: list[str] = []
+                    for next_line in f:
+                        nxt = _parse_json_line(next_line)
+                        if not nxt:
+                            continue
+                        if nxt.get("type") != "GENERIC":
+                            break
+                        outputs.append(str(nxt.get("content") or ""))
+                        if len(outputs) > call_index:
+                            detail["toolOutput"] = _truncate(outputs[call_index], 4500)
+                            detail["exitCode"] = nxt.get("exit_code")
+                            break
+                elif tool_calls:
+                    detail["toolCalls"] = [
+                        {"name": tc.get("name", ""), "args": _safe_str_args(tc.get("args"))}
+                        for tc in tool_calls
+                        if isinstance(tc, dict)
+                    ]
+                return detail
+    except Exception as exc:
+        return {"error": str(exc)}
+    return {"error": f"Step {step_index} not found."}
+
+
+def _snapshot(conv_id: str | None = None, extra_roots: list[str] | None = None) -> dict[str, Any]:
+    conv, all_convs = _resolve_conversation(conv_id, extra_roots=extra_roots)
+    summaries = [
+        {
+            "id": c["id"],
+            "title": c["title"],
+            "mtime": c["mtime"],
+            "ageSeconds": c["ageSeconds"],
+            "isActive": c["isActive"],
+        }
+        for c in all_convs
+    ]
+    if not conv:
+        return {
+            "conversationId": None,
+            "title": "No local transcripts found",
+            "mode": "empty",
+            "conversations": [],
+            "nodes": [],
+            "edges": [],
+            "maxStep": 0,
+            "latestThinking": None,
+            "stats": {
+                "neurons": 0,
+                "synapses": 0,
+                "thoughts": 0,
+                "tools": 0,
+                "files": 0,
+                "concepts": 0,
+                "subagents": 0,
+                "inputTokens": 0,
+                "cacheTokens": 0,
+                "outputTokens": 0,
+                "isRunning": False,
+                "ageSeconds": 0,
+                "model": "Gemini",
+            },
+        }
+    graph = build_graph(conv["path"], conv["id"])
+    payload = dict(graph)
+    payload["conversations"] = summaries
+    # Don't leak internal scratch keys
+    stats = dict(payload["stats"])
+    stats.pop("_hasRunningStep", None)
+    stats.pop("_awaitingModel", None)
+    payload["stats"] = stats
+    return payload
+
+
+def _load_app_html() -> str:
+    env_html = os.environ.get("NEURAL_MAP_HTML")
+    path = Path(env_html) if env_html else DEFAULT_HTML
+    return path.read_text(encoding="utf-8")
+
+
+TOOLS = [
+    {
+        "name": "open_neural_map",
+        "title": "Neural Map",
+        "description": (
+            "Open the interactive 3D Gemini Neural Map visualizer showing Gemini's live "
+            "reasoning stream, tool calls, touched files, and concept connections as a "
+            "glowing 3D synaptic graph."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {
+                    "type": "string",
+                    "description": "Optional conversation UUID to inspect. Defaults to the most recently active conversation.",
+                }
+            },
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"resourceUri": APP_URI},
+            "com.google.antigravity/ui": {
+                "entrypoints": [
+                    {"type": "aux_pane", "title": "Neural Map", "hideFloatingComposer": True},
+                    {"type": "global", "title": "Neural Map"},
+                ]
+            },
+        },
+    },
+    {
+        "name": "get_neural_state",
+        "title": "Get neural graph state",
+        "description": "Fetch the latest 3D neural graph snapshot for live polling inside the visualizer.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+    {
+        "name": "get_step_detail",
+        "title": "Get step detail",
+        "description": "Fetch full untruncated thinking text, tool arguments, and output for a selected neuron.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "conversation_id": {"type": "string"},
+                "step_index": {"type": "integer"},
+                "call_index": {"type": "integer"},
+            },
+            "required": ["step_index"],
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+]
+
+
+def _send(msg: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(msg, ensure_ascii=False, separators=(",", ":")) + "\n")
+    sys.stdout.flush()
+
+
+def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -> dict[str, Any] | None:
+    method = req.get("method")
+    req_id = req.get("id")
+    params = req.get("params") or {}
+
+    # Notifications have no id
+    if req_id is None:
+        return None
+
+    try:
+        if method == "initialize":
+            client_proto = params.get("protocolVersion") or "2025-06-18"
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": client_proto,
+                    "capabilities": {
+                        "tools": {"listChanged": False},
+                        "resources": {"listChanged": False},
+                    },
+                    "serverInfo": {
+                        "name": "gemini-neural-map",
+                        "version": "1.0.0",
+                    },
+                },
+            }
+
+        if method == "ping":
+            return {"jsonrpc": "2.0", "id": req_id, "result": {}}
+
+        if method == "tools/list":
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"tools": TOOLS}}
+
+        if method == "resources/list":
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "resources": [
+                        {
+                            "uri": APP_URI,
+                            "name": "Gemini Neural Map 3D",
+                            "description": "Self-contained 3D neural/synaptic visualizer for Gemini's live reasoning and tool graph.",
+                            "mimeType": APP_MIME,
+                            "_meta": {
+                                "ui": {
+                                    "prefersBorder": False,
+                                }
+                            },
+                        }
+                    ]
+                },
+            }
+
+        if method == "resources/read":
+            uri = params.get("uri")
+            if uri != APP_URI:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {"code": -32002, "message": f"Resource not found: {uri}"},
+                }
+            html = _load_app_html()
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "contents": [
+                        {
+                            "uri": APP_URI,
+                            "mimeType": APP_MIME,
+                            "text": html,
+                            "_meta": {
+                                "ui": {
+                                    "prefersBorder": False,
+                                }
+                            },
+                        }
+                    ]
+                },
+            }
+
+        if method == "tools/call":
+            tname = params.get("name")
+            targs = params.get("arguments") or {}
+
+            if tname == "open_neural_map":
+                snap = _snapshot(targs.get("conversation_id"), extra_roots=extra_roots)
+                s = snap["stats"]
+                if snap["mode"] == "empty":
+                    summary = (
+                        "Opened Gemini Neural Map 3D visualizer. No local transcripts were found yet; "
+                        "Demo Mode is available while waiting for live activity."
+                    )
+                else:
+                    state_lbl = "LIVE" if s["isRunning"] else "IDLE"
+                    summary = (
+                        f"Opened Gemini Neural Map ({state_lbl}) for \"{snap['title']}\": "
+                        f"{s['neurons']} neurons, {s['synapses']} synapses, "
+                        f"{s['thoughts']} thought steps, {s['tools']} tool calls."
+                    )
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": summary}],
+                        "structuredContent": snap,
+                    },
+                }
+
+            if tname == "get_neural_state":
+                snap = _snapshot(targs.get("conversation_id"), extra_roots=extra_roots)
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f"{snap['stats']['neurons']} neurons"}],
+                        "structuredContent": snap,
+                    },
+                }
+
+            if tname == "get_step_detail":
+                detail = get_step_detail(
+                    targs.get("conversation_id"),
+                    int(targs.get("step_index", 0)),
+                    targs.get("call_index"),
+                    extra_roots=extra_roots,
+                )
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": detail.get("thinking") or detail.get("error") or "Loaded detail"}],
+                        "structuredContent": detail,
+                    },
+                }
+
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32602, "message": f"Unknown tool: {tname}"},
+            }
+
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32601, "message": f"Method not found: {method}"},
+        }
+    except Exception as exc:
+        _log(f"Error handling {method}: {exc}")
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {"code": -32603, "message": str(exc)},
+        }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Gemini Neural Map MCP Server")
+    parser.add_argument("--brain_dir", action="append", default=[], help="Extra brain directory to scan")
+    args = parser.parse_args()
+    extra_roots = [os.path.expanduser(p) for p in args.brain_dir]
+
+    _log(f"Started (html={DEFAULT_HTML})")
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except json.JSONDecodeError as exc:
+            _log(f"Invalid JSON input: {exc}")
+            continue
+        if isinstance(req, list):
+            for item in req:
+                if isinstance(item, dict):
+                    resp = _handle_request(item, extra_roots=extra_roots)
+                    if resp is not None:
+                        _send(resp)
+        elif isinstance(req, dict):
+            resp = _handle_request(req, extra_roots=extra_roots)
+            if resp is not None:
+                _send(resp)
+
+
+if __name__ == "__main__":
+    main()

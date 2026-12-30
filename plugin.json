@@ -1,0 +1,20 @@
+{
+  "name": "gemini-neural-map",
+  "displayName": "Gemini Neural Map",
+  "version": "1.2.0",
+  "description": "Interactive 3D synaptic visualizer that maps Gemini's live thinking stream, tool calls, subagents, touched files, and concept connections inside Antigravity.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the 3D Gemini Neural Map for this conversation",
+    "Visualize how Gemini reasoned through the last task in 3D",
+    "Show my live neural graph in the side pane"
+  ],
+  "author": {
+    "name": "POLAN"
+  },
+  "homepage": "https://github.com/Y0usifl9/Neural-Brain",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Y0usifl9/Neural-Brain.git"
+  }
+}

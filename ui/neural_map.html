@@ -1,0 +1,1963 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Gemini Neural Map</title>
+<style>
+  :root {
+    --bg: #040712;
+    --bg-radial: radial-gradient(circle at 50% 48%, #10173a 0%, #060a18 52%, #02040a 100%);
+    --panel: rgba(10, 15, 34, 0.74);
+    --panel-strong: rgba(11, 16, 38, 0.94);
+    --border: rgba(148, 163, 255, 0.16);
+    --border-bright: rgba(192, 132, 252, 0.38);
+    --text: #eef2ff;
+    --text-dim: #9aa7c7;
+    --text-mute: #64749a;
+    --accent: #c084fc;
+    --live: #34d399;
+    --idle: #fbbf24;
+    --demo: #c084fc;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: var(--font-sans, -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  [data-theme="light"] {
+    --bg: #eef2fb;
+    --bg-radial: radial-gradient(circle at 50% 48%, #ffffff 0%, #e4ecfb 62%, #d8e2f6 100%);
+    --panel: rgba(255, 255, 255, 0.78);
+    --panel-strong: rgba(255, 255, 255, 0.96);
+    --border: rgba(71, 85, 135, 0.16);
+    --border-bright: rgba(124, 58, 237, 0.35);
+    --text: #0f172a;
+    --text-dim: #475569;
+    --text-mute: #64748b;
+    --accent: #7c3aed;
+    --shadow: 0 8px 24px rgba(30, 41, 82, 0.12);
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    min-height: 360px;
+    overflow: hidden;
+    background: var(--bg);
+    background-image: var(--bg-radial);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  #stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  #stage:active { cursor: grabbing; }
+
+  .glass {
+    background: var(--panel);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+
+  /* SLIM TOP BAR */
+  .topbar {
+    position: fixed;
+    top: 8px; left: 8px; right: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    z-index: 20;
+    pointer-events: none;
+  }
+  .brand, .actions {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 999px;
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--idle);
+    box-shadow: 0 0 10px currentColor;
+    flex-shrink: 0;
+  }
+  .status-dot.live { background: var(--live); color: var(--live); animation: pulse 1.1s ease-in-out infinite; }
+  .status-dot.demo { background: var(--demo); color: var(--demo); animation: pulse 1.6s ease-in-out infinite; }
+  .status-dot.idle { background: var(--idle); color: var(--idle); }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.42); opacity: 0.58; }
+  }
+  .brand-title {
+    font-size: 11.5px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+  .mode-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+  }
+  .mode-tag.live { color: var(--live); }
+  .mode-tag.demo { color: var(--demo); }
+
+  button.btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--sans);
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 3px 7px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  button.btn:hover { color: var(--text); background: rgba(148, 163, 184, 0.14); }
+  button.btn.active {
+    color: var(--accent);
+    background: rgba(192, 132, 252, 0.16);
+    border-color: rgba(192, 132, 252, 0.34);
+  }
+  button.btn.icon { padding: 3px 6px; font-size: 12px; }
+
+  /* COLLAPSIBLE CONTROLS POPOVER (keeps canvas uncluttered) */
+  .popover {
+    position: fixed;
+    top: 44px;
+    right: 8px;
+    width: 248px;
+    max-height: calc(100vh - 64px);
+    overflow-y: auto;
+    border-radius: 14px;
+    padding: 10px;
+    z-index: 26;
+    background: var(--panel-strong);
+    display: none;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .popover.open { display: flex; }
+  .pop-label {
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+    margin-bottom: 3px;
+    display: flex;
+    justify-content: space-between;
+  }
+  .pop-row { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .pop-row .btn {
+    border: 1px solid var(--border);
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+  select.conv-select, input.search-input {
+    width: 100%;
+    background: rgba(148, 163, 184, 0.08);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-family: var(--sans);
+    outline: none;
+  }
+  select.conv-select option { background: #0f172a; color: #eef2ff; }
+  [data-theme="light"] select.conv-select option { background: #fff; color: #0f172a; }
+  .filter-grid { display: flex; flex-wrap: wrap; gap: 4px; }
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 3px 7px;
+    font-size: 10px;
+    cursor: pointer;
+    font-family: var(--sans);
+  }
+  .filter-chip.active {
+    background: rgba(192, 132, 252, 0.16);
+    border-color: rgba(192, 132, 252, 0.36);
+    color: var(--text);
+  }
+  .theme-swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+  .theme-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    border-radius: 999px;
+    padding: 3px 7px;
+    font-size: 9.5px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: var(--sans);
+    transition: all 0.14s ease;
+  }
+  .theme-pill:hover { color: var(--text); background: rgba(148, 163, 184, 0.12); }
+  .theme-pill.active {
+    color: var(--text);
+    border-color: var(--accent);
+    background: rgba(148, 163, 184, 0.14);
+  }
+  .swatch { width: 6px; height: 6px; border-radius: 50%; box-shadow: 0 0 7px currentColor; flex-shrink: 0; }
+  .timeline-row { display: flex; align-items: center; gap: 6px; }
+  .timeline-row input[type="range"] { flex: 1; height: 3px; accent-color: var(--accent); cursor: pointer; }
+  .pop-stats {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: var(--text-mute);
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+    font-variant-numeric: tabular-nums;
+  }
+  .pop-stats b { color: var(--text); font-weight: 600; }
+
+  /* MINIMAL HOVER TOOLTIP */
+  #tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 30;
+    padding: 5px 9px;
+    border-radius: 8px;
+    max-width: 230px;
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    background: var(--panel-strong);
+  }
+  #tooltip.visible { opacity: 1; }
+  #tooltip .tt-head { display: flex; align-items: center; gap: 6px; }
+  #tooltip .tt-label { font-size: 11px; font-weight: 650; }
+  #tooltip .tt-type { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-mute); }
+
+  /* SINGLE COMPACT BOTTOM THINKING PILL */
+  .ticker {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    z-index: 18;
+    border-radius: 999px;
+    padding: 6px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    border-color: var(--border-bright);
+    transition: right 0.2s ease, opacity 0.16s ease;
+  }
+  body.inspector-open .ticker { right: 312px; }
+  body.ticker-hidden .ticker { opacity: 0; pointer-events: none; }
+  .ticker-orb {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: #e879f9;
+    box-shadow: 0 0 11px #e879f9;
+    animation: pulse 1.15s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+  .ticker-text {
+    font-size: 11px;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 1;
+  }
+  .ticker-close {
+    border: none;
+    background: transparent;
+    color: var(--text-mute);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0 2px;
+    line-height: 1;
+  }
+  .ticker-close:hover { color: var(--text); }
+
+  /* INSPECTOR DRAWER */
+  .inspector {
+    position: fixed;
+    top: 44px;
+    right: 8px;
+    bottom: 8px;
+    width: 296px;
+    border-radius: 14px;
+    z-index: 24;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--panel-strong);
+    transform: translateX(calc(100% + 18px));
+    opacity: 0;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+  }
+  body.inspector-open .inspector { transform: translateX(0); opacity: 1; }
+  .insp-head {
+    padding: 10px 12px 8px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .insp-tags { display: flex; align-items: center; gap: 4px; margin-bottom: 4px; flex-wrap: wrap; }
+  .pill-badge {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+  .insp-title { font-size: 13px; font-weight: 700; word-break: break-word; user-select: text; }
+  .insp-sub { font-size: 10px; color: var(--text-mute); margin-top: 2px; }
+  .insp-body {
+    padding: 10px 12px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    user-select: text;
+  }
+  .thinking-box {
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text);
+    background: rgba(192, 132, 252, 0.08);
+    border: 1px solid rgba(192, 132, 252, 0.26);
+    border-radius: 10px;
+    padding: 9px 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .code-box {
+    font-family: var(--mono);
+    font-size: 10px;
+    line-height: 1.45;
+    color: var(--text-dim);
+    background: rgba(0, 0, 0, 0.28);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 9px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 170px;
+    overflow-y: auto;
+  }
+  [data-theme="light"] .code-box { background: rgba(15, 23, 42, 0.05); }
+  .tok-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+  .tok-card { border: 1px solid var(--border); border-radius: 8px; padding: 5px 7px; }
+  .tok-card .k { font-size: 8.5px; color: var(--text-mute); text-transform: uppercase; letter-spacing: 0.05em; }
+  .tok-card .v { font-size: 11.5px; font-weight: 650; margin-top: 1px; font-variant-numeric: tabular-nums; }
+  .neighbor-list { display: flex; flex-wrap: wrap; gap: 4px; }
+  .neighbor-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, 0.08);
+    color: var(--text);
+    border-radius: 999px;
+    padding: 2px 7px;
+    font-size: 10px;
+    cursor: pointer;
+    font-family: var(--sans);
+  }
+  .neighbor-chip:hover { border-color: var(--accent); background: rgba(192, 132, 252, 0.16); }
+  .insp-foot {
+    padding: 6px 12px;
+    border-top: 1px solid var(--border);
+    font-size: 9px;
+    color: var(--text-mute);
+    line-height: 1.3;
+  }
+
+  /* FLOATING REPLAY CHIP (shown only while replaying) */
+  .replay-chip {
+    position: fixed;
+    top: 44px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    border-radius: 999px;
+    padding: 4px 10px;
+    display: none;
+    align-items: center;
+    gap: 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .replay-chip.open { display: flex; }
+
+  /* COMPACT PANE ADAPTATION */
+  @media (max-width: 520px) {
+    .brand-title { display: none; }
+    .inspector { width: calc(100% - 16px); top: auto; max-height: 58%; }
+    body.inspector-open .ticker { opacity: 0; pointer-events: none; }
+  }
+</style>
+</head>
+<body class="names-hidden">
+<canvas id="stage"></canvas>
+
+<!-- Slim Top Bar -->
+<div class="topbar">
+  <div class="brand glass">
+    <span id="statusDot" class="status-dot demo"></span>
+    <span class="brand-title">Neural Map</span>
+    <span id="modeTag" class="mode-tag demo">DEMO</span>
+  </div>
+  <div class="actions glass">
+    <button id="btnNames" class="btn" title="Show or hide neuron names">Names: Off</button>
+    <button id="btnOrbit" class="btn active" title="Toggle auto-orbit">Orbit</button>
+    <button id="btnMenu" class="btn icon" title="Controls, filters & timeline">⋯</button>
+  </div>
+</div>
+
+<!-- Collapsible Controls Popover -->
+<div id="popover" class="popover glass">
+  <div>
+    <div class="pop-label"><span>Conversation</span><span id="modelLabel">Gemini</span></div>
+    <select id="convSelect" class="conv-select">
+      <option value="">Auto (latest active)</option>
+    </select>
+  </div>
+  <div>
+    <div class="pop-label">Search</div>
+    <input id="searchInput" class="search-input" type="text" placeholder="Find neuron…" />
+  </div>
+  <div>
+    <div class="pop-label">Filter</div>
+    <div id="filterGrid" class="filter-grid"></div>
+  </div>
+  <div>
+    <div class="pop-label">Theme</div>
+    <div id="themeSwatches" class="theme-swatches"></div>
+  </div>
+  <div>
+    <div class="pop-label"><span>Timeline</span><span id="timeMeta">Step 0 / 0</span></div>
+    <div class="timeline-row">
+      <button id="btnReplay" class="btn" style="border:1px solid var(--border)">▶</button>
+      <input id="timeSlider" type="range" min="0" max="1" value="1" step="1" />
+    </div>
+  </div>
+  <div class="pop-row">
+    <button id="btnMode" class="btn">Live</button>
+    <button id="btnTickerToggle" class="btn active">Thinking Bar</button>
+    <button id="btnReset" class="btn">Reset</button>
+    <button id="btnTheme" class="btn">◐ Next Theme</button>
+  </div>
+  <div class="pop-stats">
+    <span><b id="statNeurons">0</b> neurons</span>
+    <span><b id="statSynapses">0</b> synapses</span>
+    <span><b id="statTokens">0</b> tok</span>
+  </div>
+</div>
+
+<!-- Floating Replay Indicator -->
+<div id="replayChip" class="replay-chip glass">
+  <span class="status-dot demo"></span>
+  <span id="replayChipText">Replay 1 / 1</span>
+  <button id="btnStopReplay" class="btn" style="padding:1px 6px;border:1px solid var(--border)">Stop</button>
+</div>
+
+<!-- Minimal Tooltip -->
+<div id="tooltip" class="glass">
+  <div class="tt-head">
+    <span id="ttDot" class="swatch"></span>
+    <span id="ttLabel" class="tt-label"></span>
+    <span id="ttType" class="tt-type"></span>
+  </div>
+</div>
+
+<!-- Compact Bottom Thinking Pill -->
+<div id="ticker" class="ticker glass" title="Click to inspect the latest thinking neuron">
+  <span class="ticker-orb"></span>
+  <span id="tickerText" class="ticker-text">Watching Gemini's reasoning stream…</span>
+  <button id="btnHideTicker" class="ticker-close" title="Hide thinking bar">✕</button>
+</div>
+
+<!-- Slide-Over Inspector -->
+<aside id="inspector" class="inspector glass">
+  <div class="insp-head">
+    <div style="min-width:0">
+      <div id="inspTags" class="insp-tags"></div>
+      <div id="inspTitle" class="insp-title">Select a neuron</div>
+      <div id="inspSub" class="insp-sub"></div>
+    </div>
+    <button id="btnCloseInsp" class="btn icon" title="Close">✕</button>
+  </div>
+  <div id="inspBody" class="insp-body"></div>
+  <div class="insp-foot">
+    Maps observable reasoning steps, tools &amp; concepts. Internal cloud model weights aren't exposed.
+  </div>
+</aside>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- 5 Visual Themes ----------
+  const THEMES = {
+    obsidian: {
+      name: 'Obsidian',
+      isDark: true,
+      swatch: '#c084fc',
+      vars: {
+        '--bg': '#040712',
+        '--bg-radial': 'radial-gradient(circle at 50% 48%, #10173a 0%, #060a18 52%, #02040a 100%)',
+        '--panel': 'rgba(10, 15, 34, 0.74)',
+        '--panel-strong': 'rgba(11, 16, 38, 0.94)',
+        '--border': 'rgba(148, 163, 255, 0.16)',
+        '--border-bright': 'rgba(192, 132, 252, 0.38)',
+        '--text': '#eef2ff',
+        '--text-dim': '#9aa7c7',
+        '--text-mute': '#64749a',
+        '--accent': '#c084fc',
+      },
+      glow: 'rgba(139, 92, 246, 0.13)',
+      starHues: ['192,132,252', '148,163,255'],
+      ring: 'rgba(129,140,248,0.065)',
+      cats: {
+        user: '#7df9ff', think: '#e879f9', reply: '#f0abfc',
+        read: '#38bdf8', write: '#fb923c', exec: '#facc15',
+        search: '#2dd4bf', agent: '#fb7185', meta: '#94a3b8',
+        file: '#34d399', concept: '#818cf8', tool: '#60a5fa',
+      },
+      edges: {
+        flow: '232,121,249', invoke: '56,189,248', spawn: '251,113,133',
+        return: '52,211,153', touch: '129,140,248', cooccur: '148,163,255',
+      },
+    },
+    cyber: {
+      name: 'Cyber',
+      isDark: true,
+      swatch: '#22c55e',
+      vars: {
+        '--bg': '#030a07',
+        '--bg-radial': 'radial-gradient(circle at 50% 48%, #072216 0%, #030e09 55%, #010503 100%)',
+        '--panel': 'rgba(4, 18, 12, 0.78)',
+        '--panel-strong': 'rgba(5, 22, 14, 0.95)',
+        '--border': 'rgba(52, 211, 153, 0.2)',
+        '--border-bright': 'rgba(74, 222, 128, 0.44)',
+        '--text': '#ecfdf5',
+        '--text-dim': '#86efac',
+        '--text-mute': '#3f8a62',
+        '--accent': '#4ade80',
+      },
+      glow: 'rgba(34, 197, 94, 0.14)',
+      starHues: ['74,222,128', '45,212,191'],
+      ring: 'rgba(52,211,153,0.08)',
+      cats: {
+        user: '#bef264', think: '#22c55e', reply: '#4ade80',
+        read: '#2dd4bf', write: '#facc15', exec: '#a3e635',
+        search: '#38bdf8', agent: '#fb7185', meta: '#6ee7b7',
+        file: '#14b8a6', concept: '#84cc16', tool: '#34d399',
+      },
+      edges: {
+        flow: '74,222,128', invoke: '45,212,191', spawn: '251,113,133',
+        return: '163,230,53', touch: '52,211,153', cooccur: '110,231,183',
+      },
+    },
+    solar: {
+      name: 'Solar',
+      isDark: true,
+      swatch: '#fb923c',
+      vars: {
+        '--bg': '#100705',
+        '--bg-radial': 'radial-gradient(circle at 50% 48%, #2e1209 0%, #150806 54%, #090302 100%)',
+        '--panel': 'rgba(26, 11, 8, 0.78)',
+        '--panel-strong': 'rgba(32, 14, 10, 0.95)',
+        '--border': 'rgba(251, 146, 60, 0.2)',
+        '--border-bright': 'rgba(251, 191, 36, 0.44)',
+        '--text': '#fff7ed',
+        '--text-dim': '#fdba74',
+        '--text-mute': '#9a654a',
+        '--accent': '#fb923c',
+      },
+      glow: 'rgba(249, 115, 22, 0.14)',
+      starHues: ['251,191,36', '251,113,133'],
+      ring: 'rgba(251,146,60,0.08)',
+      cats: {
+        user: '#fef08a', think: '#fb923c', reply: '#fdba74',
+        read: '#facc15', write: '#f43f5e', exec: '#fbbf24',
+        search: '#38bdf8', agent: '#e879f9', meta: '#d6b49d',
+        file: '#fb7185', concept: '#f59e0b', tool: '#ea580c',
+      },
+      edges: {
+        flow: '251,146,60', invoke: '251,191,36', spawn: '232,121,249',
+        return: '251,113,133', touch: '245,158,11', cooccur: '253,186,116',
+      },
+    },
+    arctic: {
+      name: 'Arctic',
+      isDark: true,
+      swatch: '#38bdf8',
+      vars: {
+        '--bg': '#030912',
+        '--bg-radial': 'radial-gradient(circle at 50% 48%, #0c2340 0%, #051122 55%, #02060c 100%)',
+        '--panel': 'rgba(7, 19, 36, 0.78)',
+        '--panel-strong': 'rgba(8, 22, 42, 0.95)',
+        '--border': 'rgba(125, 211, 252, 0.2)',
+        '--border-bright': 'rgba(56, 189, 248, 0.44)',
+        '--text': '#f0f9ff',
+        '--text-dim': '#93c5fd',
+        '--text-mute': '#4b7aa3',
+        '--accent': '#38bdf8',
+      },
+      glow: 'rgba(56, 189, 248, 0.14)',
+      starHues: ['186,230,253', '96,165,250'],
+      ring: 'rgba(125,211,252,0.08)',
+      cats: {
+        user: '#ffffff', think: '#38bdf8', reply: '#7dd3fc',
+        read: '#818cf8', write: '#67e8f9', exec: '#bae6fd',
+        search: '#2dd4bf', agent: '#f472b6', meta: '#94a3b8',
+        file: '#5eead4', concept: '#60a5fa', tool: '#0ea5e9',
+      },
+      edges: {
+        flow: '56,189,248', invoke: '129,140,248', spawn: '244,114,182',
+        return: '94,234,212', touch: '125,211,252', cooccur: '186,230,253',
+      },
+    },
+    daylight: {
+      name: 'Daylight',
+      isDark: false,
+      swatch: '#7c3aed',
+      vars: {
+        '--bg': '#eef2fb',
+        '--bg-radial': 'radial-gradient(circle at 50% 48%, #ffffff 0%, #e4ecfb 62%, #d8e2f6 100%)',
+        '--panel': 'rgba(255, 255, 255, 0.82)',
+        '--panel-strong': 'rgba(255, 255, 255, 0.96)',
+        '--border': 'rgba(71, 85, 135, 0.16)',
+        '--border-bright': 'rgba(124, 58, 237, 0.35)',
+        '--text': '#0f172a',
+        '--text-dim': '#475569',
+        '--text-mute': '#64748b',
+        '--accent': '#7c3aed',
+      },
+      glow: 'rgba(124, 58, 237, 0.08)',
+      starHues: ['71,85,135', '124,58,237'],
+      ring: 'rgba(71,85,135,0.09)',
+      cats: {
+        user: '#0284c7', think: '#9333ea', reply: '#a855f7',
+        read: '#2563eb', write: '#ea580c', exec: '#ca8a04',
+        search: '#0d9488', agent: '#e11d48', meta: '#64748b',
+        file: '#059669', concept: '#4f46e5', tool: '#3b82f6',
+      },
+      edges: {
+        flow: '147,51,234', invoke: '37,99,235', spawn: '225,29,72',
+        return: '5,150,105', touch: '79,70,229', cooccur: '100,116,139',
+      },
+    },
+  };
+  const THEME_KEYS = Object.keys(THEMES);
+
+  function currentTheme() {
+    return THEMES[state.theme] || THEMES.obsidian;
+  }
+
+  function applyTheme(name) {
+    const key = THEMES[name] ? name : 'obsidian';
+    state.theme = key;
+    const th = THEMES[key];
+    document.documentElement.setAttribute('data-theme', th.isDark ? 'dark' : 'light');
+    const root = document.documentElement.style;
+    for (const [k, v] of Object.entries(th.vars)) root.setProperty(k, v);
+    renderThemeSwatches();
+    if (state.snapshot) updateHUD(state.snapshot);
+  }
+
+  function renderThemeSwatches() {
+    const box = document.getElementById('themeSwatches');
+    if (!box) return;
+    box.innerHTML = '';
+    for (const key of THEME_KEYS) {
+      const th = THEMES[key];
+      const btn = document.createElement('button');
+      btn.className = 'theme-pill' + (state.theme === key ? ' active' : '');
+      btn.innerHTML = `<span class="swatch" style="background:${th.swatch};color:${th.swatch}"></span><span>${th.name}</span>`;
+      btn.onclick = () => applyTheme(key);
+      box.appendChild(btn);
+    }
+  }
+
+  const TYPE_META = {
+    prompt:   { label: 'Prompt',   cat: 'user' },
+    thought:  { label: 'Thoughts', cat: 'think' },
+    tool:     { label: 'Tools',    cat: 'read' },
+    file:     { label: 'Files',    cat: 'file' },
+    concept:  { label: 'Concepts', cat: 'concept' },
+    subagent: { label: 'Agents',   cat: 'agent' },
+  };
+
+  function typeColor(type) {
+    const th = currentTheme();
+    const cat = TYPE_META[type]?.cat || 'tool';
+    return th.cats[cat] || '#60a5fa';
+  }
+
+  function nodeColor(n) {
+    if (n.status === 'ERROR') return '#f43f5e';
+    const th = currentTheme();
+    return th.cats[n.category] || typeColor(n.type);
+  }
+  function hexToRgb(hex) {
+    const c = (hex || '#ffffff').replace('#', '');
+    const v = parseInt(c.length === 3 ? c.replace(/(.)/g, '$1$1') : c, 16);
+    return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+  }
+  function fmtNum(n) {
+    if (!n) return '0';
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+    if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+    return String(n);
+  }
+  function escapeHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+
+  // ---------- Clean Demo Neural Trace ----------
+  function buildDemoSnapshot() {
+    const nodes = [
+      { id: 'prompt-0', label: 'Build 3D neural map', type: 'prompt', category: 'user', stepIndex: 0, status: 'DONE', firing: false, weight: 2.3, layer: 0, preview: 'Visualize Gemini thinking in a compact 3D neural map with flashing neurons.' },
+      { id: 'thought-1', label: 'Thought #1', type: 'thought', category: 'think', stepIndex: 1, model: 'Gemini Helium High', status: 'DONE', firing: false, weight: 1.9, layer: 1, tokens: { in: 17113, cache: 0, out: 486 }, preview: 'Mapping the request onto an Antigravity MCP App plugin backed by local transcript.jsonl logs.' },
+      { id: 'tool-1-0', label: 'read: SKILL.md', type: 'tool', category: 'read', toolName: 'read_file', stepIndex: 1, callIndex: 0, status: 'DONE', firing: false, weight: 1.25, layer: 2, preview: '{"Path":"plugin/SKILL.md"}' },
+      { id: 'thought-2', label: 'Thought #2', type: 'thought', category: 'think', stepIndex: 2, model: 'Gemini Helium High', status: 'DONE', firing: false, weight: 2.1, layer: 1, tokens: { in: 16588, cache: 17114, out: 891 }, preview: 'Decluttering the HUD, hiding neuron names by default, and adding crisp white-hot flash bursts when neurons activate.' },
+      { id: 'tool-2-0', label: 'edit: neural_mcp.py', type: 'tool', category: 'write', toolName: 'edit_file', stepIndex: 2, callIndex: 0, status: 'DONE', firing: false, weight: 1.35, layer: 2, preview: '{"Path":"server/neural_mcp.py"}' },
+      { id: 'tool-2-1', label: 'search: ext-apps', type: 'tool', category: 'search', toolName: 'search_web', stepIndex: 2, callIndex: 1, status: 'DONE', firing: false, weight: 1.25, layer: 2, preview: '{"query":"MCP Apps 2026-01-26"}' },
+      { id: 'thought-3', label: 'Thought #3', type: 'thought', category: 'think', stepIndex: 3, model: 'Gemini Helium High', status: 'RUNNING', firing: true, weight: 2.35, layer: 1, tokens: { in: 12040, cache: 31200, out: 1420 }, preview: 'Firing action-potential pulses across active synapses and flashing touched file and concept hubs in 3D space…' },
+      { id: 'tool-3-0', label: 'write: neural_map.html', type: 'tool', category: 'write', toolName: 'write_file', stepIndex: 3, callIndex: 0, status: 'RUNNING', firing: true, weight: 1.45, layer: 2, preview: '{"Path":"ui/neural_map.html"}' },
+      { id: 'sub-3-1', label: 'agent: Visual Polish', type: 'subagent', category: 'agent', toolName: 'invoke_subagent', stepIndex: 3, callIndex: 1, status: 'DONE', firing: false, weight: 1.75, layer: 5, preview: '{"Role":"Visual Polish"}' },
+      { id: 'file-mcp', label: 'neural_mcp.py', type: 'file', category: 'file', stepIndex: 2, lastUsedStep: 2, count: 2, status: 'DONE', firing: false, weight: 1.55, layer: 3, preview: 'Referenced across 2 steps' },
+      { id: 'file-html', label: 'neural_map.html', type: 'file', category: 'file', stepIndex: 2, lastUsedStep: 3, count: 3, status: 'DONE', firing: true, weight: 1.75, layer: 3, preview: 'Referenced across 3 steps' },
+      { id: 'file-log', label: 'transcript.jsonl', type: 'file', category: 'file', stepIndex: 1, lastUsedStep: 3, count: 3, status: 'DONE', firing: true, weight: 1.65, layer: 3, preview: 'Referenced across 3 steps' },
+      { id: 'concept-3d', label: '3D Cortex', type: 'concept', category: 'concept', stepIndex: 0, lastUsedStep: 3, count: 3, status: 'DONE', firing: true, weight: 1.6, layer: 3, preview: 'Concept linked to 3 steps' },
+      { id: 'concept-mcp', label: 'MCP Apps', type: 'concept', category: 'concept', stepIndex: 1, lastUsedStep: 2, count: 2, status: 'DONE', firing: false, weight: 1.45, layer: 3, preview: 'Concept linked to 2 steps' },
+      { id: 'concept-flash', label: 'Synaptic Flash', type: 'concept', category: 'concept', stepIndex: 2, lastUsedStep: 3, count: 2, status: 'DONE', firing: true, weight: 1.5, layer: 3, preview: 'Concept linked to 2 steps' },
+    ];
+    const edges = [
+      { source: 'prompt-0', target: 'thought-1', kind: 'flow', strength: 0.9, stepIndex: 1, active: false },
+      { source: 'thought-1', target: 'tool-1-0', kind: 'invoke', strength: 0.85, stepIndex: 1, active: false },
+      { source: 'thought-1', target: 'thought-2', kind: 'flow', strength: 0.9, stepIndex: 2, active: false },
+      { source: 'thought-2', target: 'tool-2-0', kind: 'invoke', strength: 0.85, stepIndex: 2, active: false },
+      { source: 'thought-2', target: 'tool-2-1', kind: 'invoke', strength: 0.85, stepIndex: 2, active: false },
+      { source: 'thought-2', target: 'thought-3', kind: 'flow', strength: 0.95, stepIndex: 3, active: true },
+      { source: 'thought-3', target: 'tool-3-0', kind: 'invoke', strength: 0.9, stepIndex: 3, active: true },
+      { source: 'thought-3', target: 'sub-3-1', kind: 'spawn', strength: 0.8, stepIndex: 3, active: false },
+      { source: 'prompt-0', target: 'concept-3d', kind: 'touch', strength: 0.55, stepIndex: 0, active: false },
+      { source: 'thought-1', target: 'concept-mcp', kind: 'touch', strength: 0.55, stepIndex: 1, active: false },
+      { source: 'thought-1', target: 'file-log', kind: 'touch', strength: 0.55, stepIndex: 1, active: false },
+      { source: 'tool-2-0', target: 'file-mcp', kind: 'touch', strength: 0.65, stepIndex: 2, active: false },
+      { source: 'tool-2-1', target: 'concept-mcp', kind: 'touch', strength: 0.55, stepIndex: 2, active: false },
+      { source: 'thought-2', target: 'concept-flash', kind: 'touch', strength: 0.6, stepIndex: 2, active: false },
+      { source: 'tool-3-0', target: 'file-html', kind: 'touch', strength: 0.8, stepIndex: 3, active: true },
+      { source: 'thought-3', target: 'file-html', kind: 'touch', strength: 0.65, stepIndex: 3, active: true },
+      { source: 'thought-3', target: 'file-log', kind: 'touch', strength: 0.55, stepIndex: 3, active: true },
+      { source: 'thought-3', target: 'concept-3d', kind: 'touch', strength: 0.7, stepIndex: 3, active: true },
+      { source: 'thought-3', target: 'concept-flash', kind: 'touch', strength: 0.7, stepIndex: 3, active: true },
+    ];
+    return {
+      conversationId: 'demo',
+      title: 'Demo Session',
+      mode: 'demo',
+      conversations: [],
+      nodes,
+      edges,
+      maxStep: 3,
+      latestThinking: {
+        nodeId: 'thought-3',
+        stepIndex: 3,
+        model: 'Gemini Helium High',
+        firing: true,
+        text: 'Firing action-potential pulses across active synapses and flashing touched file and concept hubs in 3D space…',
+      },
+      stats: {
+        neurons: nodes.length,
+        synapses: edges.length,
+        thoughts: 3,
+        tools: 4,
+        files: 3,
+        concepts: 3,
+        subagents: 1,
+        inputTokens: 45741,
+        cacheTokens: 48314,
+        outputTokens: 2797,
+        isRunning: true,
+        model: 'Gemini Helium High',
+      },
+    };
+  }
+
+  // ---------- App State ----------
+  const state = {
+    mode: 'auto',
+    hostConnected: false,
+    hostHasTools: false,
+    conversationId: null,
+    followLatest: true,
+    conversations: [],
+    snapshot: null,
+    activeFilter: 'all',
+    search: '',
+    showLabels: false, // HIDDEN by default for a clean uncluttered 3D brain
+    autoOrbit: true,
+    showTicker: true,
+    selectedId: null,
+    hoverId: null,
+    maxVisibleStep: Infinity,
+    stepList: [],
+    replayCursor: 0,
+    isReplaying: false,
+    theme: 'obsidian',
+    nodesMap: new Map(),
+    edgesList: [],
+    pulses: [],
+    ripples: [],
+    stars: [],
+    cam: {
+      yaw: 0.55, pitch: 0.25, dist: 590,
+      tx: 0, ty: 0, tz: 0,
+      targetYaw: 0.55, targetPitch: 0.25, targetDist: 590,
+      targetX: 0, targetY: 0, targetZ: 0,
+      dragging: false, panning: false, lastX: 0, lastY: 0, dragMoved: false,
+    },
+    time: 0,
+    demoSeqTimer: 0,
+    demoSeqIdx: 0,
+    pollTimer: null,
+    polling: false,
+  };
+
+  for (let i = 0; i < 96; i++) {
+    const r = 360 + Math.random() * 520;
+    const th = Math.random() * Math.PI * 2;
+    const ph = Math.acos(2 * Math.random() - 1);
+    state.stars.push({
+      x: r * Math.sin(ph) * Math.cos(th),
+      y: r * Math.cos(ph),
+      z: r * Math.sin(ph) * Math.sin(th),
+      s: 0.65 + Math.random() * 1.4,
+      a: 0.1 + Math.random() * 0.34,
+      phase: Math.random() * Math.PI * 2,
+      hue: Math.random() > 0.55 ? '192,132,252' : '148,163,255',
+    });
+  }
+
+  function triggerFlash(node, intensity = 1.0, doubleRing = false) {
+    if (!node) return;
+    node.flash = Math.max(node.flash || 0, intensity);
+    const col = nodeColor(node);
+    if (state.ripples.length < 28) {
+      state.ripples.push({ id: node.id, t: 0, speed: 1.35, color: col, maxR: 4.4 });
+      if (doubleRing) {
+        state.ripples.push({ id: node.id, t: -0.22, speed: 1.1, color: '#ffffff', maxR: 3.1 });
+      }
+    }
+  }
+
+  // ---------- MCP Apps Bridge (SEP-1865) ----------
+  const bridge = {
+    nextId: 1,
+    pending: new Map(),
+    send(msg) {
+      if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*');
+    },
+    request(method, params = {}) {
+      return new Promise((resolve, reject) => {
+        const id = this.nextId++;
+        const timer = setTimeout(() => {
+          this.pending.delete(id);
+          reject(new Error(`Timeout: ${method}`));
+        }, 12000);
+        this.pending.set(id, { resolve, reject, timer });
+        this.send({ jsonrpc: '2.0', id, method, params });
+      });
+    },
+    notify(method, params = {}) {
+      this.send({ jsonrpc: '2.0', method, params });
+    },
+    async init() {
+      if (!window.parent || window.parent === window) {
+        applySnapshot(buildDemoSnapshot(), true);
+        return;
+      }
+      window.addEventListener('message', (ev) => this.onMessage(ev.data));
+      try {
+        const res = await this.request('ui/initialize', {
+          appInfo: { name: 'Gemini Neural Map', version: '1.1.0' },
+          appCapabilities: {},
+          protocolVersion: '2026-01-26',
+        });
+        state.hostConnected = true;
+        state.hostHasTools = Boolean(res?.hostCapabilities?.serverTools);
+        this.applyHostContext(res?.hostContext);
+        this.notify('ui/notifications/initialized', {});
+        if (state.hostHasTools) {
+          this.startPolling();
+          setTimeout(() => {
+            if (!state.snapshot || state.snapshot.mode === 'demo') pollState();
+          }, 220);
+        } else {
+          setTimeout(() => {
+            if (!state.snapshot) applySnapshot(buildDemoSnapshot(), true);
+          }, 600);
+        }
+      } catch (_err) {
+        applySnapshot(buildDemoSnapshot(), true);
+      }
+    },
+    applyHostContext(ctx) {
+      if (!ctx) return;
+      if (ctx.theme === 'light' && state.theme === 'obsidian') {
+        applyTheme('daylight');
+      } else if (ctx.theme === 'dark' && state.theme === 'daylight') {
+        applyTheme('obsidian');
+      }
+      if (ctx.styles?.variables && state.theme === 'daylight') {
+        const root = document.documentElement.style;
+        for (const [k, v] of Object.entries(ctx.styles.variables)) {
+          if (typeof v === 'string') root.setProperty(k, v);
+        }
+      }
+    },
+    onMessage(msg) {
+      if (!msg || typeof msg !== 'object') return;
+      if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined) && !msg.method) {
+        const e = this.pending.get(msg.id);
+        if (!e) return;
+        this.pending.delete(msg.id);
+        clearTimeout(e.timer);
+        if (msg.error) e.reject(msg.error);
+        else e.resolve(msg.result);
+        return;
+      }
+      if (msg.method === 'ping' && msg.id !== undefined) {
+        this.send({ jsonrpc: '2.0', id: msg.id, result: {} });
+        return;
+      }
+      if (msg.method === 'ui/notifications/host-context-changed') {
+        this.applyHostContext(msg.params);
+        return;
+      }
+      if (msg.method === 'ui/notifications/tool-result') {
+        const sc = msg.params?.structuredContent;
+        if (sc && Array.isArray(sc.nodes)) {
+          if (sc.mode === 'live' && sc.nodes.length > 0) {
+            state.mode = 'live';
+            state.conversationId = sc.conversationId || state.conversationId;
+            applySnapshot(sc, false);
+          } else if (state.mode !== 'live') {
+            applySnapshot(sc.nodes.length > 0 ? sc : buildDemoSnapshot(), true);
+          }
+        }
+      }
+    },
+    async callTool(name, args = {}) {
+      const res = await this.request('tools/call', { name, arguments: args });
+      return res?.structuredContent || null;
+    },
+    startPolling() {
+      if (state.pollTimer) clearInterval(state.pollTimer);
+      state.pollTimer = setInterval(() => {
+        if (state.mode === 'demo' || state.polling || !state.hostHasTools) return;
+        pollState();
+      }, 350);
+    },
+  };
+
+  async function pollState() {
+    if (!state.hostHasTools || state.polling) return;
+    state.polling = true;
+    try {
+      // Auto-follow latest active conversation unless user manually pinned one
+      const args = (!state.followLatest && state.conversationId) ? { conversation_id: state.conversationId } : {};
+      const snap = await bridge.callTool('get_neural_state', args);
+      if (snap && Array.isArray(snap.nodes)) {
+        if (snap.mode === 'live' && snap.nodes.length > 0) {
+          if (state.mode === 'auto') state.mode = 'live';
+          if (state.mode === 'live') {
+            if (state.followLatest) state.conversationId = snap.conversationId || null;
+            applySnapshot(snap, false);
+          }
+        } else if (state.mode === 'auto' && (!state.snapshot || state.snapshot.mode !== 'demo')) {
+          applySnapshot(buildDemoSnapshot(), true);
+        } else if (Array.isArray(snap.conversations)) {
+          updateConversationsDropdown(snap.conversations, snap.conversationId);
+        }
+      }
+    } catch (_err) {
+      // retry next tick
+    } finally {
+      state.polling = false;
+    }
+  }
+
+  // ---------- Graph Diffing & Activation Flashes ----------
+  function initialPosForNode(n, idx, total) {
+    const angle = idx * 2.3999632 + (n.stepIndex || 0) * 0.48;
+    let radius = 150;
+    let y = 0;
+    if (n.layer === 0) { radius = 22; y = -105; }
+    else if (n.layer === 1) { radius = 92 + (idx % 3) * 20; y = -55 + ((n.stepIndex || idx) / Math.max(1, total)) * 110; }
+    else if (n.layer === 2) { radius = 185 + (idx % 3) * 22; y = Math.sin(angle * 1.7) * 95; }
+    else if (n.layer === 3) { radius = 245 + (idx % 3) * 24; y = Math.cos(angle * 1.3) * 120; }
+    else if (n.layer === 5) { radius = 270; y = 90; }
+    return {
+      x: Math.cos(angle) * radius + (Math.random() - 0.5) * 16,
+      y: y + (Math.random() - 0.5) * 16,
+      z: Math.sin(angle) * radius + (Math.random() - 0.5) * 16,
+    };
+  }
+
+  function fireInboundSparks(nodeId) {
+    for (const e of state.edgesList) {
+      if (e.target === nodeId && state.pulses.length < 64) {
+        state.pulses.push({ e, t: 0, speed: 1.55 + Math.random() * 0.4, color: '#ffffff', hot: true });
+      }
+    }
+  }
+
+  function applySnapshot(snap, resetPositions = false) {
+    const prevSnap = state.snapshot;
+    const convChanged = prevSnap && prevSnap.conversationId !== snap.conversationId;
+    const doReset = resetPositions || convChanged;
+    state.snapshot = snap;
+
+    if (doReset) {
+      state.nodesMap.clear();
+      state.pulses = [];
+      state.ripples = [];
+      state.selectedId = null;
+      document.body.classList.remove('inspector-open');
+    }
+
+    const incomingIds = new Set();
+    const flashedInbound = [];
+    const total = snap.nodes.length;
+    snap.nodes.forEach((raw, idx) => {
+      incomingIds.add(raw.id);
+      const existing = state.nodesMap.get(raw.id);
+      if (existing) {
+        const gotInfo =
+          (!existing.firing && raw.firing) ||
+          existing.status !== raw.status ||
+          existing.preview !== raw.preview ||
+          (raw.count || 0) > (existing.count || 0) ||
+          (raw.lastUsedStep || 0) > (existing.lastUsedStep || 0) ||
+          (raw.tokens?.out || 0) > (existing.tokens?.out || 0) ||
+          (raw.resultPreview && raw.resultPreview !== existing.resultPreview);
+        Object.assign(existing, raw);
+        if (gotInfo) {
+          triggerFlash(existing, 1.0, true);
+          flashedInbound.push(existing.id);
+        }
+      } else {
+        const pos = initialPosForNode(raw, idx, total);
+        const node = {
+          ...raw,
+          x: pos.x, y: pos.y, z: pos.z,
+          vx: 0, vy: 0, vz: 0,
+          birth: doReset ? 0.72 : 0.0,
+          flash: raw.firing ? 1.0 : (doReset ? 0.0 : 1.0),
+          pulsePhase: Math.random() * Math.PI * 2,
+          sx: 0, sy: 0, sz: 0, sr: 6, scale: 1, visible: true,
+        };
+        state.nodesMap.set(raw.id, node);
+        if (!doReset || raw.firing) {
+          triggerFlash(node, 1.0, true);
+          flashedInbound.push(node.id);
+        }
+      }
+    });
+
+    for (const id of Array.from(state.nodesMap.keys())) {
+      if (!incomingIds.has(id)) state.nodesMap.delete(id);
+    }
+
+    state.edgesList = (snap.edges || []).filter(
+      (e) => state.nodesMap.has(e.source) && state.nodesMap.has(e.target)
+    );
+
+    // Send visible white-hot sparks straight into every neuron that just received info!
+    for (const nid of flashedInbound) fireInboundSparks(nid);
+
+    // Build sorted list of actual step indices present so Replay never hits blank gaps
+    const stepSet = new Set();
+    for (const n of state.nodesMap.values()) stepSet.add(Number(n.stepIndex ?? 0));
+    state.stepList = Array.from(stepSet).sort((a, b) => a - b);
+
+    const slider = document.getElementById('timeSlider');
+    const maxIdx = Math.max(0, state.stepList.length - 1);
+    const wasAtEnd = state.maxVisibleStep === Infinity || Number(slider.value) >= Number(slider.max);
+    slider.min = '0';
+    slider.max = String(maxIdx);
+    if (!state.isReplaying && wasAtEnd) {
+      slider.value = String(maxIdx);
+      state.replayCursor = maxIdx;
+      state.maxVisibleStep = Infinity;
+    }
+    updateTimelineMeta();
+    updateHUD(snap);
+  }
+
+  // ---------- HUD ----------
+  const elStatusDot = document.getElementById('statusDot');
+  const elModeTag = document.getElementById('modeTag');
+  const elConvSelect = document.getElementById('convSelect');
+  const elFilterGrid = document.getElementById('filterGrid');
+  const elTickerText = document.getElementById('tickerText');
+
+  function updateConversationsDropdown(convs, currentId) {
+    if (!Array.isArray(convs)) return;
+    state.conversations = convs;
+    const oldSig = Array.from(elConvSelect.options).map((o) => o.value + o.textContent).join('|');
+    const newSig = '__auto__Auto (latest active)|' + convs.map((c) => c.id + (c.isActive ? '● ' : '') + c.title).join('|');
+    if (oldSig !== newSig) {
+      elConvSelect.innerHTML = '<option value="__auto__">Auto (latest active)</option>';
+      for (const c of convs) {
+        const opt = document.createElement('option');
+        opt.value = c.id;
+        opt.textContent = (c.isActive ? '● ' : '') + (c.title || c.id.slice(0, 8));
+        elConvSelect.appendChild(opt);
+      }
+    }
+    if (state.followLatest) elConvSelect.value = '__auto__';
+    else if (currentId && convs.some((c) => c.id === currentId)) elConvSelect.value = currentId;
+  }
+
+  function updateHUD(snap) {
+    const isDemo = snap.mode === 'demo';
+    const isLive = !isDemo && snap.stats?.isRunning;
+    elStatusDot.className = 'status-dot ' + (isDemo ? 'demo' : (isLive ? 'live' : 'idle'));
+    elModeTag.textContent = isDemo ? 'DEMO' : (isLive ? 'LIVE' : 'IDLE');
+    elModeTag.className = 'mode-tag ' + (isDemo ? 'demo' : (isLive ? 'live' : ''));
+    document.getElementById('btnMode').textContent = isDemo ? 'Go Live' : 'Demo Mode';
+    document.getElementById('modelLabel').textContent = snap.stats?.model || 'Gemini';
+    document.getElementById('statNeurons').textContent = String(snap.stats?.neurons || 0);
+    document.getElementById('statSynapses').textContent = String(snap.stats?.synapses || 0);
+    document.getElementById('statTokens').textContent = fmtNum((snap.stats?.inputTokens || 0) + (snap.stats?.outputTokens || 0));
+
+    if (snap.conversations) updateConversationsDropdown(snap.conversations, snap.conversationId);
+
+    const lt = snap.latestThinking;
+    elTickerText.textContent = lt?.text ? lt.text : 'Waiting for Gemini thinking steps…';
+
+    const items = [
+      { key: 'all', label: 'All', color: currentTheme().isDark ? '#e2e8f0' : '#334155' },
+      ...Object.entries(TYPE_META).map(([k, v]) => ({ key: k, label: v.label, color: typeColor(k) })),
+    ];
+    elFilterGrid.innerHTML = '';
+    for (const it of items) {
+      const btn = document.createElement('button');
+      btn.className = 'filter-chip' + (state.activeFilter === it.key ? ' active' : '');
+      btn.innerHTML = `<span class="swatch" style="background:${it.color};color:${it.color}"></span><span>${it.label}</span>`;
+      btn.onclick = () => {
+        state.activeFilter = it.key;
+        updateHUD(state.snapshot);
+      };
+      elFilterGrid.appendChild(btn);
+    }
+  }
+
+  function updateTimelineMeta() {
+    const total = state.stepList.length;
+    const cur = total === 0 ? 0 : (state.maxVisibleStep === Infinity ? total : Math.min(total, state.replayCursor + 1));
+    document.getElementById('timeMeta').textContent = `${cur} / ${total}`;
+    const chipText = document.getElementById('replayChipText');
+    if (chipText) chipText.textContent = `Replay ${cur} / ${total}`;
+  }
+
+  // ---------- Inspector ----------
+  async function selectNeuron(id) {
+    if (!id || !state.nodesMap.has(id)) {
+      state.selectedId = null;
+      document.body.classList.remove('inspector-open');
+      return;
+    }
+    const n = state.nodesMap.get(id);
+    state.selectedId = id;
+    triggerFlash(n, 0.9, false);
+    document.body.classList.add('inspector-open');
+    document.getElementById('popover').classList.remove('open');
+
+    state.cam.targetX = n.x * 0.55;
+    state.cam.targetY = n.y * 0.55;
+    state.cam.targetZ = n.z * 0.55;
+
+    renderInspector(n, null);
+
+    if (
+      state.snapshot?.mode === 'live' &&
+      state.hostHasTools &&
+      n.fullAvailable &&
+      n.stepIndex !== undefined &&
+      (n.type === 'thought' || n.type === 'tool' || n.type === 'subagent' || n.type === 'prompt')
+    ) {
+      try {
+        const args = { conversation_id: state.snapshot.conversationId, step_index: n.stepIndex };
+        if (n.callIndex !== undefined) args.call_index = n.callIndex;
+        const detail = await bridge.callTool('get_step_detail', args);
+        if (detail && state.selectedId === id) renderInspector(n, detail);
+      } catch (_err) {}
+    }
+  }
+
+  function renderInspector(n, detail) {
+    const col = nodeColor(n);
+    const meta = TYPE_META[n.type] || { label: n.type };
+    document.getElementById('inspTags').innerHTML = `
+      <span class="pill-badge" style="color:${col};border-color:${col}55;background:${col}1f">${escapeHtml(meta.label)}</span>
+      ${n.firing ? '<span class="pill-badge" style="color:var(--live);border-color:var(--live)">ACTIVE</span>' : ''}
+      <span class="pill-badge">Step ${n.stepIndex ?? 0}</span>
+    `;
+    document.getElementById('inspTitle').textContent = n.label;
+    const when = n.createdAt ? new Date(n.createdAt).toLocaleTimeString() : '';
+    document.getElementById('inspSub').textContent = [n.model, n.toolName, when].filter(Boolean).join(' · ') || 'Connected entity';
+
+    let html = '';
+    const tokIn = detail?.inputTokens ?? n.tokens?.in;
+    const tokCa = detail?.cacheReadTokens ?? n.tokens?.cache;
+    const tokOut = detail?.outputTokens ?? n.tokens?.out;
+    if (n.type === 'thought' && (tokIn || tokOut || tokCa)) {
+      html += `<div class="tok-grid">
+        <div class="tok-card"><div class="k">In</div><div class="v">${fmtNum(tokIn || 0)}</div></div>
+        <div class="tok-card"><div class="k">Cache</div><div class="v">${fmtNum(tokCa || 0)}</div></div>
+        <div class="tok-card"><div class="k">Out</div><div class="v" style="color:${col}">${fmtNum(tokOut || 0)}</div></div>
+      </div>`;
+    }
+    const thinkText = detail?.thinking || (n.type === 'thought' ? n.preview : '');
+    if (thinkText) {
+      html += `<div class="thinking-box">${escapeHtml(thinkText)}</div>`;
+    }
+    if (n.type === 'prompt' || (detail?.content && !thinkText)) {
+      const body = detail?.content || n.preview || '';
+      if (body) html += `<div class="code-box">${escapeHtml(body)}</div>`;
+    }
+    if (n.type === 'tool' || n.type === 'subagent') {
+      const argText = detail?.toolCall?.args ? JSON.stringify(detail.toolCall.args, null, 2) : n.preview;
+      if (argText) html += `<div class="code-box">${escapeHtml(argText)}</div>`;
+      const outText = detail?.toolOutput || n.resultPreview;
+      if (outText) html += `<div class="code-box">${escapeHtml(outText)}</div>`;
+    }
+    if (n.type === 'file' || n.type === 'concept') {
+      html += `<div class="code-box">${escapeHtml(n.preview || '')}</div>`;
+    }
+
+    const neighborIds = new Set();
+    for (const e of state.edgesList) {
+      if (e.source === n.id) neighborIds.add(e.target);
+      else if (e.target === n.id) neighborIds.add(e.source);
+    }
+    const neighbors = Array.from(neighborIds).map((nid) => state.nodesMap.get(nid)).filter(Boolean).slice(0, 14);
+    if (neighbors.length) {
+      html += `<div class="neighbor-list">${neighbors.map((nb) => {
+        const c = nodeColor(nb);
+        return `<button class="neighbor-chip" data-nid="${escapeHtml(nb.id)}"><span class="swatch" style="background:${c};color:${c}"></span><span>${escapeHtml(nb.label)}</span></button>`;
+      }).join('')}</div>`;
+    }
+
+    const bodyEl = document.getElementById('inspBody');
+    bodyEl.innerHTML = html;
+    bodyEl.querySelectorAll('[data-nid]').forEach((el) => {
+      el.addEventListener('click', () => selectNeuron(el.getAttribute('data-nid')));
+    });
+  }
+
+  // ---------- Controls ----------
+  const popover = document.getElementById('popover');
+  document.getElementById('btnMenu').onclick = (e) => {
+    e.stopPropagation();
+    popover.classList.toggle('open');
+  };
+  document.addEventListener('click', (e) => {
+    if (!popover.contains(e.target) && e.target.id !== 'btnMenu') popover.classList.remove('open');
+  });
+
+  document.getElementById('btnNames').onclick = (e) => {
+    state.showLabels = !state.showLabels;
+    e.currentTarget.textContent = state.showLabels ? 'Names: On' : 'Names: Off';
+    e.currentTarget.classList.toggle('active', state.showLabels);
+    document.body.classList.toggle('names-hidden', !state.showLabels);
+  };
+  document.getElementById('btnOrbit').onclick = (e) => {
+    state.autoOrbit = !state.autoOrbit;
+    e.currentTarget.classList.toggle('active', state.autoOrbit);
+  };
+  document.getElementById('btnTickerToggle').onclick = (e) => {
+    state.showTicker = !state.showTicker;
+    e.currentTarget.classList.toggle('active', state.showTicker);
+    document.body.classList.toggle('ticker-hidden', !state.showTicker);
+  };
+  document.getElementById('btnHideTicker').onclick = (e) => {
+    e.stopPropagation();
+    state.showTicker = false;
+    document.getElementById('btnTickerToggle').classList.remove('active');
+    document.body.classList.add('ticker-hidden');
+  };
+  document.getElementById('btnReset').onclick = () => {
+    state.cam.targetYaw = 0.55;
+    state.cam.targetPitch = 0.25;
+    state.cam.targetDist = 590;
+    state.cam.targetX = 0; state.cam.targetY = 0; state.cam.targetZ = 0;
+  };
+  document.getElementById('btnTheme').onclick = () => {
+    const nextIdx = (THEME_KEYS.indexOf(state.theme) + 1) % THEME_KEYS.length;
+    applyTheme(THEME_KEYS[nextIdx]);
+  };
+  document.getElementById('btnMode').onclick = () => {
+    if (state.snapshot?.mode === 'demo') {
+      state.mode = 'live';
+      if (state.hostHasTools) pollState();
+    } else {
+      state.mode = 'demo';
+      applySnapshot(buildDemoSnapshot(), true);
+    }
+  };
+  elConvSelect.onchange = () => {
+    const val = elConvSelect.value;
+    if (!val || val === '__auto__') {
+      state.followLatest = true;
+      state.conversationId = null;
+    } else {
+      state.followLatest = false;
+      state.conversationId = val;
+    }
+    state.mode = 'live';
+    pollState();
+  };
+  document.getElementById('searchInput').oninput = (e) => {
+    state.search = e.target.value.trim().toLowerCase();
+  };
+  document.getElementById('searchInput').onkeydown = (e) => {
+    if (e.key === 'Enter' && state.search) {
+      for (const n of state.nodesMap.values()) {
+        if ((n.label || '').toLowerCase().includes(state.search) || (n.preview || '').toLowerCase().includes(state.search)) {
+          selectNeuron(n.id);
+          break;
+        }
+      }
+    }
+  };
+  document.getElementById('btnCloseInsp').onclick = () => selectNeuron(null);
+  document.getElementById('ticker').onclick = () => {
+    const nid = state.snapshot?.latestThinking?.nodeId;
+    if (nid && state.nodesMap.has(nid)) selectNeuron(nid);
+  };
+
+  // Timeline replay over actual sorted step milestones (never blank gaps!)
+  const timeSlider = document.getElementById('timeSlider');
+  const replayChip = document.getElementById('replayChip');
+  let replayTimer = null;
+
+  function revealMilestone(idx, doFlash) {
+    const list = state.stepList;
+    if (!list.length) return;
+    const clamped = Math.max(0, Math.min(list.length - 1, idx));
+    const stepVal = list[clamped];
+    state.replayCursor = clamped;
+    state.maxVisibleStep = stepVal;
+    timeSlider.value = String(clamped);
+    if (doFlash) {
+      for (const n of state.nodesMap.values()) {
+        if (Number(n.stepIndex ?? 0) === stepVal) {
+          triggerFlash(n, 1.0, true);
+          for (const e of state.edgesList) {
+            if (e.source === n.id && state.pulses.length < 48) {
+              state.pulses.push({ e, t: 0, speed: 1.45, color: '#ffffff', hot: true });
+            }
+          }
+        }
+      }
+    }
+    updateTimelineMeta();
+  }
+
+  function stopReplay(resetToAll = false) {
+    state.isReplaying = false;
+    if (replayTimer) { clearInterval(replayTimer); replayTimer = null; }
+    replayChip.classList.remove('open');
+    document.getElementById('btnReplay').textContent = '▶';
+    if (resetToAll) {
+      state.maxVisibleStep = Infinity;
+      const maxIdx = Math.max(0, state.stepList.length - 1);
+      state.replayCursor = maxIdx;
+      timeSlider.value = String(maxIdx);
+      updateTimelineMeta();
+    }
+  }
+
+  timeSlider.oninput = () => {
+    stopReplay(false);
+    const val = Number(timeSlider.value);
+    const maxIdx = Math.max(0, state.stepList.length - 1);
+    if (val >= maxIdx) {
+      state.replayCursor = maxIdx;
+      state.maxVisibleStep = Infinity;
+      updateTimelineMeta();
+    } else {
+      revealMilestone(val, true);
+    }
+  };
+
+  document.getElementById('btnStopReplay').onclick = () => stopReplay(true);
+
+  document.getElementById('btnReplay').onclick = () => {
+    if (state.isReplaying) {
+      stopReplay(false);
+      return;
+    }
+    if (!state.stepList.length) return;
+    state.isReplaying = true;
+    document.getElementById('btnReplay').textContent = '❚❚';
+    popover.classList.remove('open');
+    replayChip.classList.add('open');
+    revealMilestone(0, true);
+
+    const pace = Math.max(240, Math.min(620, Math.round(9500 / Math.max(1, state.stepList.length))));
+    replayTimer = setInterval(() => {
+      if (!state.isReplaying) { stopReplay(false); return; }
+      const nextIdx = state.replayCursor + 1;
+      if (nextIdx >= state.stepList.length) {
+        stopReplay(true);
+      } else {
+        revealMilestone(nextIdx, true);
+      }
+    }, pace);
+  };
+
+  // ---------- Canvas ----------
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  let vw = window.innerWidth;
+  let vh = window.innerHeight;
+  let dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  function resize() {
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.floor(vw * dpr);
+    canvas.height = Math.floor(vh * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const tooltip = document.getElementById('tooltip');
+
+  function pickNode(mx, my) {
+    let best = null;
+    let bestZ = Infinity;
+    for (const n of state.nodesMap.values()) {
+      if (!n.visible || n.sz <= 20) continue;
+      if (Math.hypot(mx - n.sx, my - n.sy) <= Math.max(11, n.sr + 6) && n.sz < bestZ) {
+        best = n;
+        bestZ = n.sz;
+      }
+    }
+    return best;
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    state.cam.dragging = true;
+    state.cam.panning = e.shiftKey || e.button === 2;
+    state.cam.lastX = e.clientX;
+    state.cam.lastY = e.clientY;
+    state.cam.dragMoved = false;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  canvas.addEventListener('pointermove', (e) => {
+    const mx = e.clientX, my = e.clientY;
+    if (state.cam.dragging) {
+      const dx = mx - state.cam.lastX;
+      const dy = my - state.cam.lastY;
+      state.cam.lastX = mx; state.cam.lastY = my;
+      if (Math.hypot(dx, dy) > 2) state.cam.dragMoved = true;
+      if (state.cam.panning) {
+        const s = state.cam.dist * 0.0014;
+        state.cam.targetX -= dx * Math.cos(state.cam.yaw) * s;
+        state.cam.targetZ += dx * Math.sin(state.cam.yaw) * s;
+        state.cam.targetY -= dy * s;
+      } else {
+        state.cam.targetYaw -= dx * 0.007;
+        state.cam.targetPitch = Math.max(-1.35, Math.min(1.35, state.cam.targetPitch + dy * 0.007));
+      }
+      tooltip.classList.remove('visible');
+      return;
+    }
+    const hit = pickNode(mx, my);
+    state.hoverId = hit ? hit.id : null;
+    canvas.style.cursor = hit ? 'pointer' : 'grab';
+    if (hit) {
+      const c = nodeColor(hit);
+      document.getElementById('ttDot').style.cssText = `background:${c};color:${c}`;
+      document.getElementById('ttLabel').textContent = hit.label;
+      document.getElementById('ttType').textContent = (TYPE_META[hit.type]?.label || hit.type) + (hit.firing ? ' · FLASH' : '');
+      tooltip.style.left = Math.min(vw - 240, mx + 12) + 'px';
+      tooltip.style.top = Math.min(vh - 60, my + 12) + 'px';
+      tooltip.classList.add('visible');
+    } else {
+      tooltip.classList.remove('visible');
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    const moved = state.cam.dragMoved;
+    state.cam.dragging = false;
+    state.cam.panning = false;
+    try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
+    if (!moved) {
+      const hit = pickNode(e.clientX, e.clientY);
+      if (hit) selectNeuron(hit.id);
+      else if (state.selectedId) selectNeuron(null);
+    }
+  });
+  canvas.addEventListener('dblclick', () => document.getElementById('btnReset').click());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.cam.targetDist = Math.max(180, Math.min(1250, state.cam.targetDist * (e.deltaY > 0 ? 1.09 : 0.92)));
+  }, { passive: false });
+
+  // ---------- 3D Physics ----------
+  function stepPhysics(dt) {
+    const nodes = Array.from(state.nodesMap.values());
+    const nCount = nodes.length;
+    if (!nCount) return;
+
+    for (let i = 0; i < nCount; i++) {
+      const a = nodes[i];
+      if (a.birth < 1) a.birth = Math.min(1, a.birth + dt * 2.5);
+      if (a.flash > 0) a.flash = Math.max(0, a.flash - dt * 1.45);
+    }
+
+    // Stronger repulsion for cleaner airy spacing
+    const repulse = 7800;
+    for (let i = 0; i < nCount; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < nCount; j++) {
+        const b = nodes[j];
+        const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+        const d2 = dx * dx + dy * dy + dz * dz + 60;
+        if (d2 > 290000) continue;
+        const invD = 1 / Math.sqrt(d2);
+        const f = repulse / d2;
+        const fx = dx * invD * f * dt, fy = dy * invD * f * dt, fz = dz * invD * f * dt;
+        a.vx += fx; a.vy += fy; a.vz += fz;
+        b.vx -= fx; b.vy -= fy; b.vz -= fz;
+      }
+    }
+
+    for (let i = 0; i < state.edgesList.length; i++) {
+      const e = state.edgesList[i];
+      const a = state.nodesMap.get(e.source);
+      const b = state.nodesMap.get(e.target);
+      if (!a || !b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz) + 0.001;
+      const ideal = e.kind === 'flow' ? 92 : (e.kind === 'invoke' || e.kind === 'spawn' ? 86 : 118);
+      const k = (e.kind === 'flow' ? 0.5 : 0.32) * (e.strength || 0.5);
+      const f = (dist - ideal) * k * dt;
+      const fx = (dx / dist) * f, fy = (dy / dist) * f, fz = (dz / dist) * f;
+      a.vx += fx; a.vy += fy; a.vz += fz;
+      b.vx -= fx; b.vy -= fy; b.vz -= fz;
+    }
+
+    const t = state.time;
+    for (let i = 0; i < nCount; i++) {
+      const a = nodes[i];
+      const rXZ = Math.hypot(a.x, a.z) + 0.001;
+      let targetR = 148;
+      if (a.layer === 0) targetR = 20;
+      else if (a.layer === 1) targetR = 88;
+      else if (a.layer === 2) targetR = 178;
+      else if (a.layer === 3) targetR = 242;
+      else if (a.layer === 5) targetR = 260;
+
+      const radF = (targetR - rXZ) * 0.1 * dt;
+      a.vx += (a.x / rXZ) * radF;
+      a.vz += (a.z / rXZ) * radF;
+      const targetY = a.layer === 0 ? -92 : (a.layer === 5 ? 82 : Math.sin(a.pulsePhase + t * 0.32) * 28);
+      a.vy += (targetY - a.y) * 0.05 * dt;
+      a.vx -= a.x * 0.028 * dt;
+      a.vz -= a.z * 0.028 * dt;
+
+      a.vx *= 0.87; a.vy *= 0.87; a.vz *= 0.87;
+      a.x += a.vx * 60 * dt * 0.17;
+      a.y += a.vy * 60 * dt * 0.17;
+      a.z += a.vz * 60 * dt * 0.17;
+    }
+  }
+
+  function project(x, y, z, camState) {
+    const dx = x - camState.tx, dy = y - camState.ty, dz = z - camState.tz;
+    const cosY = Math.cos(camState.yaw), sinY = Math.sin(camState.yaw);
+    const rx = dx * cosY - dz * sinY;
+    const rz1 = dx * sinY + dz * cosY;
+    const cosP = Math.cos(camState.pitch), sinP = Math.sin(camState.pitch);
+    const ry = dy * cosP - rz1 * sinP;
+    const rz = dy * sinP + rz1 * cosP + camState.dist;
+    const fov = Math.min(vw, vh) * 0.96;
+    if (rz < 18) return { x: 0, y: 0, z: rz, scale: 0, behind: true };
+    const scale = fov / rz;
+    return { x: vw * 0.5 + rx * scale, y: vh * 0.5 + ry * scale, z: rz, scale, behind: false };
+  }
+
+  // ---------- Action Potentials that FLASH neurons on arrival ----------
+  function spawnPulses(dt) {
+    const maxPulses = 42;
+    if (state.pulses.length < maxPulses && state.edgesList.length) {
+      for (let k = 0; k < 2; k++) {
+        if (state.pulses.length >= maxPulses) break;
+        const e = state.edgesList[(Math.random() * state.edgesList.length) | 0];
+        const a = state.nodesMap.get(e.source);
+        const b = state.nodesMap.get(e.target);
+        if (!a || !b || !a.visible || !b.visible) continue;
+        const hot = Boolean(e.active || a.firing || b.firing);
+        if (Math.random() < (hot ? 0.65 : 0.08)) {
+          state.pulses.push({
+            e,
+            t: 0,
+            speed: hot ? 1.15 + Math.random() * 0.55 : 0.42 + Math.random() * 0.25,
+            color: hot ? '#ffffff' : nodeColor(a),
+            hot,
+          });
+          if (hot) triggerFlash(a, 0.72, false);
+        }
+      }
+    }
+    for (let i = state.pulses.length - 1; i >= 0; i--) {
+      const p = state.pulses[i];
+      p.t += dt * p.speed;
+      if (p.t >= 1) {
+        // Every arriving spark flashes the neuron that absorbed its info!
+        const dst = state.nodesMap.get(p.e.target);
+        if (dst) triggerFlash(dst, p.hot ? 1.0 : 0.72, p.hot);
+        state.pulses.splice(i, 1);
+      }
+    }
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      state.ripples[i].t += dt * state.ripples[i].speed;
+      if (state.ripples[i].t >= 1) state.ripples.splice(i, 1);
+    }
+  }
+
+  // ---------- Render ----------
+  let lastFrame = performance.now();
+
+  function render(now) {
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+    state.time += dt;
+
+    // In Demo mode, fire neurons sequentially so flashes are immediately visible
+    if (state.snapshot?.mode === 'demo') {
+      state.demoSeqTimer += dt;
+      if (state.demoSeqTimer > 1.05) {
+        state.demoSeqTimer = 0;
+        const ordered = Array.from(state.nodesMap.values()).sort((a, b) => (a.stepIndex || 0) - (b.stepIndex || 0));
+        if (ordered.length) {
+          const target = ordered[state.demoSeqIdx % ordered.length];
+          state.demoSeqIdx++;
+          triggerFlash(target, 1.0, true);
+          for (const e of state.edgesList) {
+            if (e.source === target.id && state.pulses.length < 44) {
+              state.pulses.push({ e, t: 0, speed: 1.35, color: '#ffffff', hot: true });
+            }
+          }
+        }
+      }
+    }
+
+    if (state.autoOrbit && !state.cam.dragging) state.cam.targetYaw += dt * 0.13;
+    const lerp = 1 - Math.exp(-8 * dt);
+    state.cam.yaw += (state.cam.targetYaw - state.cam.yaw) * lerp;
+    state.cam.pitch += (state.cam.targetPitch - state.cam.pitch) * lerp;
+    state.cam.dist += (state.cam.targetDist - state.cam.dist) * lerp;
+    state.cam.tx += (state.cam.targetX - state.cam.tx) * lerp;
+    state.cam.ty += (state.cam.targetY - state.cam.ty) * lerp;
+    state.cam.tz += (state.cam.targetZ - state.cam.tz) * lerp;
+
+    stepPhysics(dt);
+    spawnPulses(dt);
+
+    const th = currentTheme();
+    const isDark = th.isDark;
+    ctx.clearRect(0, 0, vw, vh);
+
+    // Subtle ambient depth glow
+    const bgGlow = ctx.createRadialGradient(vw * 0.5, vh * 0.5, 16, vw * 0.5, vh * 0.5, Math.max(vw, vh) * 0.52);
+    bgGlow.addColorStop(0, th.glow);
+    bgGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bgGlow;
+    ctx.fillRect(0, 0, vw, vh);
+
+    // Subtle stars
+    for (let i = 0; i < state.stars.length; i++) {
+      const s = state.stars[i];
+      const p = project(s.x, s.y, s.z, state.cam);
+      if (p.behind) continue;
+      const a = s.a * (0.65 + 0.35 * Math.sin(state.time * 1.2 + s.phase)) * (isDark ? 1 : 0.32);
+      const starHue = th.starHues[i % th.starHues.length];
+      ctx.fillStyle = `rgba(${starHue},${a.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0.55, s.s * p.scale * 0.72), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Minimal 3D equator ring for depth orientation
+    ctx.save();
+    ctx.strokeStyle = th.ring;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    let started = false;
+    for (let i = 0; i <= 56; i++) {
+      const ang = (i / 56) * Math.PI * 2;
+      const p = project(Math.cos(ang) * 265, 0, Math.sin(ang) * 265, state.cam);
+      if (p.behind) { started = false; continue; }
+      if (!started) { ctx.moveTo(p.x, p.y); started = true; }
+      else ctx.lineTo(p.x, p.y);
+    }
+    ctx.stroke();
+    ctx.restore();
+
+    // Project nodes
+    const focusId = state.hoverId || state.selectedId;
+    const egoSet = new Set();
+    if (focusId) {
+      egoSet.add(focusId);
+      for (const e of state.edgesList) {
+        if (e.source === focusId) egoSet.add(e.target);
+        else if (e.target === focusId) egoSet.add(e.source);
+      }
+    }
+
+    const q = state.search;
+    const projectedNodes = [];
+    for (const n of state.nodesMap.values()) {
+      const stepOk = (n.stepIndex ?? 0) <= state.maxVisibleStep;
+      const filterOk = state.activeFilter === 'all' || n.type === state.activeFilter;
+      n.visible = stepOk;
+      n.dimmed = !filterOk || (focusId && !egoSet.has(n.id));
+      n.searchMatch = Boolean(q && ((n.label || '').toLowerCase().includes(q) || (n.preview || '').toLowerCase().includes(q)));
+      if (q && !n.searchMatch) n.dimmed = true;
+
+      const p = project(n.x, n.y, n.z, state.cam);
+      n.sx = p.x; n.sy = p.y; n.sz = p.z; n.scale = p.scale;
+      const flashPop = 1 + (n.flash || 0) * 0.42;
+      const firingPulse = n.firing ? 1 + 0.16 * Math.sin(state.time * 7.5 + n.pulsePhase) : 1;
+      const baseR = (4.6 + Math.min(7.5, (n.weight || 1.2) * 2.8)) * n.birth * firingPulse * flashPop;
+      n.sr = Math.max(2.2, Math.min(30, baseR * p.scale));
+      if (!p.behind && stepOk) projectedNodes.push(n);
+    }
+
+    function edgeCurve(a, b) {
+      const mx = (a.sx + b.sx) * 0.5, my = (a.sy + b.sy) * 0.5;
+      const dx = b.sx - a.sx, dy = b.sy - a.sy;
+      const len = Math.hypot(dx, dy) + 0.001;
+      const curve = Math.min(28, len * 0.12);
+      const sign = ((a.id.charCodeAt(a.id.length - 1) + b.id.charCodeAt(b.id.length - 1)) % 2 === 0) ? 1 : -1;
+      return { cx: mx - (dy / len) * curve * sign, cy: my + (dx / len) * curve * sign };
+    }
+
+    // Synapses (quiet when idle, bright when active/flashing)
+    ctx.save();
+    if (isDark) ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < state.edgesList.length; i++) {
+      const e = state.edgesList[i];
+      const a = state.nodesMap.get(e.source);
+      const b = state.nodesMap.get(e.target);
+      if (!a || !b || !a.visible || !b.visible || a.sz < 20 || b.sz < 20) continue;
+
+      const isFocusEdge = focusId && (e.source === focusId || e.target === focusId);
+      const flashBoost = Math.max(a.flash || 0, b.flash || 0);
+      const dim = (a.dimmed || b.dimmed) && !isFocusEdge;
+      const rgb = flashBoost > 0.45 ? (isDark ? '255,255,255' : '15,23,42') : (th.edges[e.kind] || '148,163,255');
+      const depthFade = Math.max(0.16, Math.min(1, 700 / ((a.sz + b.sz) * 0.5)));
+      let alpha = (e.active ? 0.38 : (e.kind === 'flow' ? 0.24 : 0.11)) * depthFade + flashBoost * 0.34;
+      if (isFocusEdge) alpha = 0.72;
+      else if (dim) alpha *= 0.12;
+
+      const { cx, cy } = edgeCurve(a, b);
+      ctx.strokeStyle = `rgba(${rgb},${Math.min(0.95, alpha).toFixed(3)})`;
+      ctx.lineWidth = isFocusEdge ? 1.9 : (e.active || flashBoost > 0.35 ? 1.55 : 0.85);
+      ctx.beginPath();
+      ctx.moveTo(a.sx, a.sy);
+      ctx.quadraticCurveTo(cx, cy, b.sx, b.sy);
+      ctx.stroke();
+    }
+
+    // Sparks
+    for (let i = 0; i < state.pulses.length; i++) {
+      const p = state.pulses[i];
+      const a = state.nodesMap.get(p.e.source);
+      const b = state.nodesMap.get(p.e.target);
+      if (!a || !b || !a.visible || !b.visible || a.sz < 20 || b.sz < 20) continue;
+      if (focusId && p.e.source !== focusId && p.e.target !== focusId) continue;
+      const { cx, cy } = edgeCurve(a, b);
+      const t = p.t, inv = 1 - t;
+      const px = inv * inv * a.sx + 2 * inv * t * cx + t * t * b.sx;
+      const py = inv * inv * a.sy + 2 * inv * t * cy + t * t * b.sy;
+      const r = (p.hot ? 8.5 : 4.6) * Math.min(1.4, (a.scale + b.scale) * 0.5);
+      const [rr, gg, bb] = hexToRgb(p.color);
+      const grad = ctx.createRadialGradient(px, py, 0, px, py, r);
+      grad.addColorStop(0, `rgba(255,255,255,${p.hot ? 1 : 0.7})`);
+      grad.addColorStop(0.4, `rgba(${rr},${gg},${bb},${p.hot ? 0.75 : 0.35})`);
+      grad.addColorStop(1, `rgba(${rr},${gg},${bb},0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Shockwave flash rings
+    for (let i = 0; i < state.ripples.length; i++) {
+      const rp = state.ripples[i];
+      if (rp.t < 0) continue;
+      const n = state.nodesMap.get(rp.id);
+      if (!n || !n.visible || n.sz < 20) continue;
+      const rr = n.sr * (1.1 + rp.t * (rp.maxR || 4.0));
+      const [r, g, b] = hexToRgb(rp.color);
+      ctx.strokeStyle = `rgba(${r},${g},${b},${((1 - rp.t) * 0.8).toFixed(3)})`;
+      ctx.lineWidth = Math.max(0.8, 2.6 * (1 - rp.t));
+      ctx.beginPath();
+      ctx.arc(n.sx, n.sy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Depth-sorted neurons
+    projectedNodes.sort((a, b) => b.sz - a.sz);
+
+    for (let i = 0; i < projectedNodes.length; i++) {
+      const n = projectedNodes[i];
+      const col = nodeColor(n);
+      const [r, g, b] = hexToRgb(col);
+      const isSelected = n.id === state.selectedId;
+      const isHover = n.id === state.hoverId;
+      const fl = n.flash || 0;
+      const alpha = n.dimmed ? 0.14 : 1.0;
+
+      // Volumetric bloom + white-hot flash flare when used!
+      ctx.save();
+      if (isDark) ctx.globalCompositeOperation = 'lighter';
+      const haloR = n.sr * (2.5 + fl * 2.8 + (n.firing ? 1.1 : 0));
+      const halo = ctx.createRadialGradient(n.sx, n.sy, n.sr * 0.1, n.sx, n.sy, haloR);
+      if (fl > 0.25) {
+        halo.addColorStop(0, `rgba(255,255,255,${(alpha * Math.min(1, 0.5 + fl * 0.5)).toFixed(3)})`);
+        halo.addColorStop(0.28, `rgba(${r},${g},${b},${(alpha * Math.min(1, 0.52 + fl * 0.42)).toFixed(3)})`);
+      } else {
+        halo.addColorStop(0, `rgba(${r},${g},${b},${(alpha * (n.firing ? 0.72 : 0.42)).toFixed(3)})`);
+      }
+      halo.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(n.sx, n.sy, haloR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle orbital ring only for selected/hover/match/prompt/subagent
+      if (isSelected || isHover || n.searchMatch || n.type === 'prompt' || n.type === 'subagent') {
+        ctx.save();
+        ctx.strokeStyle = n.searchMatch
+          ? `rgba(250,204,21,${alpha})`
+          : `rgba(${r},${g},${b},${(alpha * (isSelected ? 0.95 : 0.5)).toFixed(3)})`;
+        ctx.lineWidth = isSelected || n.searchMatch ? 1.7 : 1;
+        ctx.beginPath();
+        ctx.ellipse(n.sx, n.sy, n.sr * 1.65, n.sr * 0.9, state.time * 0.65 + n.pulsePhase, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Soma core
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      const coreTint = fl > 0.35 ? '#ffffff' : col;
+      if (n.type === 'file') {
+        const d = n.sr * 1.16;
+        ctx.fillStyle = coreTint;
+        ctx.beginPath();
+        ctx.moveTo(n.sx, n.sy - d);
+        ctx.lineTo(n.sx + d * 0.84, n.sy);
+        ctx.lineTo(n.sx, n.sy + d);
+        ctx.lineTo(n.sx - d * 0.84, n.sy);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        const core = ctx.createRadialGradient(n.sx - n.sr * 0.22, n.sy - n.sr * 0.22, n.sr * 0.08, n.sx, n.sy, n.sr);
+        core.addColorStop(0, '#ffffff');
+        core.addColorStop(fl > 0.3 ? 0.72 : 0.42, coreTint);
+        core.addColorStop(1, fl > 0.35 ? col : `rgba(${Math.round(r * 0.42)},${Math.round(g * 0.42)},${Math.round(b * 0.42)},0.95)`);
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(n.sx, n.sy, n.sr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // Names hidden by default — shown only when Names toggle is ON or hovering/selected/search match
+      const showThisLabel =
+        isSelected ||
+        isHover ||
+        n.searchMatch ||
+        (state.showLabels && !n.dimmed && (n.sr >= 5 || n.type === 'prompt' || n.type === 'thought' || n.firing || (focusId && egoSet.has(n.id))));
+      if (showThisLabel) {
+        const fontSize = Math.max(9.5, Math.min(12, 9 + n.scale * 2.2));
+        ctx.font = `${isSelected || isHover ? '650' : '500'} ${fontSize.toFixed(1)}px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const label = n.label.length > 24 ? n.label.slice(0, 23) + '…' : n.label;
+        ctx.save();
+        ctx.globalAlpha = n.dimmed ? 0.2 : 0.94;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = isDark ? 'rgba(4,7,18,0.88)' : 'rgba(255,255,255,0.92)';
+        ctx.strokeText(label, n.sx, n.sy + n.sr + 4);
+        ctx.fillStyle = isDark ? '#f1f5f9' : '#0f172a';
+        ctx.fillText(label, n.sx, n.sy + n.sr + 4);
+        ctx.restore();
+      }
+    }
+
+    requestAnimationFrame(render);
+  }
+
+  applyTheme('obsidian');
+  requestAnimationFrame(render);
+  bridge.init();
+})();
+</script>
+</body>
+</html>
