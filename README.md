@@ -1,51 +1,61 @@
-# Gemini Neural Map (Neural Brain)
+<div align="center">
 
-An interactive **3D synaptic neural visualizer** plugin for Google Antigravity. It turns Gemini's live reasoning stream, tool calls, subagents, touched files, concept connections, and all-time token usage into a clean, pulsing 3D graph right inside the side pane or full-page view.
+<img src="assets/logo.svg" width="128" height="128" alt="Neural Brain logo" />
 
-🌐 **Website:** [https://y0usifl9.github.io/Neural-Brain/](https://y0usifl9.github.io/Neural-Brain/) *(enable GitHub Pages → Source: **GitHub Actions** in repo Settings)*
+# Neural Brain
 
-> **Note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. Gemini Neural Map visualizes Gemini's **observable** reasoning steps, tool calls, subagents, touched files, and concepts from Antigravity's local `transcript.jsonl` / `transcript_full.jsonl` logs.
+**Interactive 3D synaptic visualizer for Google Antigravity.**
+
+Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time token usage light up as a live 3D brain.
+
+[![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
+[![Version](https://img.shields.io/badge/Version-1.3.0-38bdf8?style=flat-square)](./plugin.json)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
+[![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
+
+[Website](https://y0usifl9.github.io/Neural-Brain/) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Security](./SECURITY.md)
+
+</div>
+
+---
+
+> **Transparency note:** Internal neural-network weights and activations inside Google's cloud servers are not exposed. **Neural Brain** visualizes Gemini's *observable* reasoning stream—thinking blocks, tool calls, subagents, touched files, shared concepts, and token counts—from Antigravity's local transcript logs.
 
 ## Features
 
-- **Zero-dependency MCP App** — Pure Python 3 standard-library stdio server + single self-contained HTML/Canvas 3D renderer (no Node, no npm, no pip installs, no external CDNs).
-- **Instant Prompt Activation** — Auto-follows your latest active conversation and lights up a pulsing `Thinking…` neuron the moment a prompt or tool result lands.
-- **Signal-Absorption Flashes** — Every arriving synapse spark and live data update flashes the receiving neuron with a white-hot flare, scale pop, and double shockwave ring.
-- **All-Time Token Counter** — Sums every `input`, `cache_read`, and `output` token across all local Antigravity transcripts (cached per file for fast live polling), shown in the top bar and detailed in the `⋯` menu.
-- **5 Visual Themes** — Switch instantly from the `⋯` menu (or cycle with `◐`):
-  - **Obsidian** (violet/cyan bioluminescent dark)
-  - **Cyber** (emerald/lime matrix dark)
-  - **Solar** (amber/coral molten dark)
-  - **Arctic** (cyan/ice glacier dark)
-  - **Daylight** (crisp light-lab theme)
-- **Clean & Uncluttered** — Slim top bar, single dismissible Thinking bar, **`Names: Off` by default** (hover or click any neuron to reveal details), and a collapsible **`⋯`** controls menu.
-- **Timeline Replay** — Smoothly replays actual conversation milestones with flashes and action-potential sparks.
-- **Full Thinking Inspector** — Click any neuron to view untruncated thinking text, token footprint (`In / Cache / Out`), tool arguments/results, and clickable connected neighbors.
-- **Built-in Demo Mode** — Runs immediately even with no local transcripts or when previewed standalone in a browser.
+- **Zero-dependency MCP App** — Pure Python 3 stdlib stdio server + single self-contained HTML5 Canvas 3D renderer. No Node, no npm, no pip packages, and no external CDNs.
+- **Instant prompt activation** — Auto-follows your latest active conversation and lights up a pulsing `Thinking…` neuron as soon as a prompt or tool result hits disk.
+- **Signal-absorption flashes** — Every arriving synapse spark and live data update flashes the receiving neuron with a white-hot flare, scale pop, and double shockwave ring.
+- **All-time token tracker** — Aggregates every `input`, `cache_read`, and `output` token across all local Antigravity transcripts (cached per file for fast polling), shown in the top bar and detailed inside `⋯`.
+- **5 live visual themes** — **Obsidian**, **Cyber**, **Solar**, **Arctic**, and **Daylight** update both the glass HUD and the 3D palette in real time.
+- **Decluttered & compact** — Slim top bar, collapsible `⋯` menu, dismissible thinking bar, and **`Names: Off` by default** (hover or click to reveal details).
+- **Timeline replay** — Step through real conversation milestones with flashes and traveling action-potential sparks.
+- **Full thinking inspector** — Click any neuron to read untruncated thinking text, token footprint (`In / Cache / Out`), tool arguments/results, and clickable connected neighbors.
+- **Built-in Demo Mode** — Preview immediately even without local transcripts or standalone in a browser.
 
-## Installation
+## Install
 
-### Option 1: Antigravity CLI
+### Option 1 · Antigravity CLI
+
 ```bash
 agy plugin install https://github.com/Y0usifl9/Neural-Brain
 ```
 
-### Option 2: Manual Install
-Clone or copy this repository into your global Antigravity plugins folder:
+### Option 2 · Manual install
 
 ```bash
 git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/gemini-neural-map
 ```
 
-> **macOS GUI note:** If Antigravity reports `python3: command not found`, replace `"command": "python3"` in `mcp_config.json` with your full path (find it via `which python3`, e.g. `/opt/homebrew/bin/python3` or `/Library/Frameworks/Python.framework/Versions/3.12/bin/python3`).
+> **macOS GUI tip:** If Antigravity cannot find `python3` in its GUI `PATH`, replace `"command": "python3"` in `mcp_config.json` with the full path from `which python3` (e.g. `/opt/homebrew/bin/python3` or `/Library/Frameworks/Python.framework/Versions/3.12/bin/python3`).
 
 ## Usage
 
-- **Side pane:** Click **"+"** in the Antigravity side pane and select **Neural Map**.
-- **Full page:** Select **Neural Map** in the left sidebar.
-- **In chat:** Ask Gemini to *"Open the 3D Gemini Neural Map for this conversation."*
+- **Side pane:** Click **"+"** in Antigravity's side pane and select **Neural Map**.
+- **Full page:** Open **Neural Map** from the left sidebar.
+- **In chat:** Ask Gemini to *"Open Neural Brain for this conversation."*
 
-### Controls
+## Controls
 
 | Action | Control |
 | --- | --- |
@@ -53,39 +63,51 @@ git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/
 | Pan | Shift-drag or right-drag |
 | Zoom | Scroll / pinch |
 | Reset camera | Double-click background (or `⋯` → `Reset`) |
-| Inspect neuron | Click neuron (or click bottom Thinking bar) |
-| Toggle names | `Names: Off / On` button |
-| Switch theme | `⋯` → Theme swatches (or `◐ Next Theme`) |
-| Replay reasoning | `⋯` → `▶` Timeline button |
+| Inspect neuron | Click neuron (or click bottom thinking bar) |
+| Hide / show names | `Names: Off / On` button |
+| Switch theme | `⋯` → theme swatches (or `◐ Next Theme`) |
+| Replay reasoning | `⋯` → `▶` timeline button |
 
-## Repository Structure
+## Themes
+
+| Theme | Style |
+| --- | --- |
+| **Obsidian** | Deep space violet & cyan (default) |
+| **Cyber** | Neon emerald & lime matrix |
+| **Solar** | Warm amber, coral & gold |
+| **Arctic** | Crisp icy cyan & glacier blue |
+| **Daylight** | Clean light-lab theme |
+
+## Project Structure
 
 ```text
 Neural-Brain/
-├── plugin.json                  # Antigravity plugin manifest
-├── mcp_config.json              # Stdio MCP server config
-├── assets/logo.svg              # Plugin icon
-├── server/neural_mcp.py         # Zero-dependency Python 3 MCP server
-├── ui/neural_map.html           # Self-contained 3D visualizer (MCP App)
-├── docs/index.html              # GitHub Pages landing site
+├── assets/logo.svg               # Brain-with-neurons logo
+├── docs/
+│   ├── index.html                # GitHub Pages landing site
+│   └── .nojekyll                 # Bypass Jekyll processing
+├── server/neural_mcp.py          # Zero-dependency Python 3 MCP server
+├── ui/neural_map.html            # Self-contained 3D visualizer (MCP App)
 ├── .github/workflows/
-│   ├── validate.yml             # CI manifest + MCP smoke test
-│   └── pages.yml                # Auto-deploys docs/ to GitHub Pages
-├── SECURITY.md
-├── LICENSE                      # MIT License
+│   ├── validate.yml              # CI: JSON, syntax & MCP smoke test
+│   └── pages.yml                 # Optional GitHub Pages Actions workflow
+├── mcp_config.json               # Stdio MCP server config
+├── plugin.json                   # Antigravity plugin manifest
+├── SECURITY.md                   # Local-only privacy policy
+├── LICENSE                       # MIT License
 └── README.md
 ```
 
-## Validation & Publishing to Antigravity Marketplace
+## Privacy & Security
 
-Before submitting to the Antigravity Plugin Marketplace:
+Neural Brain runs **100% locally**—no outbound network calls, no telemetry, and read-only access to your local Antigravity transcripts. See [SECURITY.md](./SECURITY.md) for details.
+
+## Validation
 
 ```bash
 agy plugin validate --strict .
 ```
 
-Then submit the repository through the Antigravity Marketplace intake portal at [antigravity.google](https://antigravity.google).
-
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT © 2026 [POLAN](./LICENSE)
