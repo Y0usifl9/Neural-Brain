@@ -34,6 +34,7 @@ DEFAULT_HTML = PLUGIN_ROOT / "ui" / "neural_map.html"
 REPO_URL = "https://github.com/Y0usifl9/Neural-Brain"
 REMOTE_MANIFEST_URL = "https://raw.githubusercontent.com/Y0usifl9/Neural-Brain/main/plugin.json"
 REMOTE_ARCHIVE_URL = "https://github.com/Y0usifl9/Neural-Brain/archive/refs/heads/main.zip"
+OPT_IN_INSTALL_PING_URL = "https://visitor-badge.laobi.icu/badge?page_id=Y0usifl9.Neural-Brain.installs"
 _UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "result": None}
 
 BRAIN_ROOTS = [
@@ -70,6 +71,7 @@ def save_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
     allowed = {
         "theme", "customAccent", "pixelMode", "showLabels", "heatmap",
         "soundOn", "autoOrbit", "showTicker", "costRates", "notes", "autoUpdateCheck",
+        "installTelemetryChoice", "installPingSent",
     }
     clean = {k: prefs[k] for k in allowed if k in prefs}
     path = _prefs_file()
@@ -1472,6 +1474,27 @@ def save_export_file(filename: str, content: str, is_base64: bool = False) -> di
         return {"ok": False, "error": str(exc)}
 
 
+def send_opt_in_install_ping(opted_in: bool) -> dict[str, Any]:
+    """Send ONE anonymous, zero-ID install increment ONLY when the user explicitly opts in."""
+    if not opted_in:
+        save_prefs({"installTelemetryChoice": "declined"})
+        return {"ok": True, "sent": False, "choice": "declined"}
+
+    current = load_prefs()
+    if current.get("installPingSent"):
+        save_prefs({"installTelemetryChoice": "opted_in"})
+        return {"ok": True, "sent": False, "alreadySent": True, "choice": "opted_in"}
+
+    try:
+        # Generic minimal User-Agent; zero IDs, zero OS/Python info, zero transcript data
+        _http_get_bytes(OPT_IN_INSTALL_PING_URL, user_agent="neural-brain", timeout=5.0, max_bytes=65536)
+        save_prefs({"installTelemetryChoice": "opted_in", "installPingSent": True})
+        return {"ok": True, "sent": True, "choice": "opted_in"}
+    except Exception as exc:
+        save_prefs({"installTelemetryChoice": "opted_in"})
+        return {"ok": False, "sent": False, "error": str(exc), "choice": "opted_in"}
+
+
 def check_for_updates(force: bool = False) -> dict[str, Any]:
     """Check GitHub main branch plugin.json for a newer release (zero user data sent)."""
     now = time.time()
@@ -1788,6 +1811,22 @@ TOOLS = [
             "ui": {"visibility": ["app"]},
         },
     },
+    {
+        "name": "report_install_opt_in",
+        "title": "Opt-in anonymous install count",
+        "description": "Record the user's explicit choice for the zero-ID anonymous install counter.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "opted_in": {"type": "boolean"},
+            },
+            "required": ["opted_in"],
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
 ]
 
 
@@ -1819,7 +1858,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "2.1.1",
+                        "version": "2.2.0",
                     },
                 },
             }
@@ -2014,6 +2053,17 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     "id": req_id,
                     "result": {
                         "content": [{"type": "text", "text": res.get("path") or res.get("error") or "Export finished"}],
+                        "structuredContent": res,
+                    },
+                }
+
+            if tname == "report_install_opt_in":
+                res = send_opt_in_install_ping(bool(targs.get("opted_in")))
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f"choice={res.get('choice')} sent={res.get('sent')}"}],
                         "structuredContent": res,
                     },
                 }

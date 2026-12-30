@@ -1,0 +1,41 @@
+name: Release Plugin Archive
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.1.1)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package release archive
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -n "$INPUT_TAG" ]; then TAG="$INPUT_TAG"; fi
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          mkdir -p dist/neural-brain
+          cp plugin.json mcp_config.json README.md LICENSE SECURITY.md CHANGELOG.md dist/neural-brain/
+          cp -r assets server ui dist/neural-brain/
+          (cd dist && zip -r "neural-brain-${TAG}.zip" neural-brain)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: dist/neural-brain-${{ env.RELEASE_TAG }}.zip
+          generate_release_notes: true

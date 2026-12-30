@@ -282,6 +282,26 @@
     white-space: nowrap;
   }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .optin-banner {
+    position: fixed;
+    left: 50%;
+    bottom: 78px;
+    transform: translateX(-50%);
+    z-index: 45;
+    width: min(390px, calc(100vw - 20px));
+    border-radius: 14px;
+    padding: 11px 13px;
+    background: var(--panel-strong);
+    border: 1px solid var(--border-bright);
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .optin-banner.show { display: flex; }
+  .optin-title { font-size: 12px; font-weight: 700; color: var(--text); }
+  .optin-desc { font-size: 10.5px; color: var(--text-dim); line-height: 1.4; }
+  .optin-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  body.zen-mode .optin-banner { display: none !important; }
   .top-div { width: 1px; height: 11px; background: var(--border); flex-shrink: 0; }
   .cost-row {
     display: flex;
@@ -1047,13 +1067,17 @@
     <div class="update-card">
       <div class="pop-label" style="margin:0">
         <span>Updates (GitHub)</span>
-        <span id="updateVerLabel">v2.1.1</span>
+        <span id="updateVerLabel">v2.2.0</span>
       </div>
       <div id="updateStatus" class="update-status">Checks plugin.json on GitHub (no user data sent).</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
         <button id="btnCheckUpdate" class="btn" style="border:1px solid var(--border);padding:3px 8px">Check Now</button>
         <button id="btnApplyUpdate" class="btn active" style="display:none;padding:3px 8px">Update Now</button>
         <button id="btnAutoUpdate" class="btn active" style="border:1px solid var(--border);padding:3px 8px;margin-left:auto" title="Check GitHub for updates on open">Auto: On</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid var(--border)">
+        <span style="font-size:10px;color:var(--text-mute)">Anonymous install count (zero-ID)</span>
+        <button id="btnInstallOptIn" class="btn" style="border:1px solid var(--border);padding:2px 7px;font-size:10px">Off</button>
       </div>
     </div>
   </div>
@@ -1071,6 +1095,18 @@
       <select id="cmpSelectB" class="conv-select"></select>
     </div>
     <div id="compareBody" class="compare-body"></div>
+  </div>
+</div>
+
+<!-- One-time strictly opt-in anonymous install counter prompt -->
+<div id="optInBanner" class="optin-banner glass" role="dialog" aria-label="Optional anonymous install counter">
+  <div class="optin-title">Count your install anonymously?</div>
+  <div class="optin-desc">
+    Default is <b>off</b>. If you tap <b>Yes, count me</b>, Neural Brain sends a single anonymous <code>+1</code> ping once—no IDs, no transcripts, no usernames, no data. Change anytime in <b>⋯ → Tools</b>.
+  </div>
+  <div class="optin-actions">
+    <button id="btnOptInNo" class="btn" style="border:1px solid var(--border)">No thanks</button>
+    <button id="btnOptInYes" class="btn active">Yes, count me</button>
   </div>
 </div>
 
@@ -1677,6 +1713,10 @@
       const aub = document.getElementById('btnAutoUpdate');
       if (aub) { aub.textContent = p.autoUpdateCheck ? 'Auto: On' : 'Auto: Off'; aub.classList.toggle('active', p.autoUpdateCheck); }
     }
+    if (p.installTelemetryChoice === 'opted_in' || p.installTelemetryChoice === 'declined') {
+      state.installTelemetryChoice = p.installTelemetryChoice;
+      syncInstallOptInBtn();
+    }
     if (typeof p.customAccent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.customAccent)) state.customAccent = p.customAccent;
     if (typeof p.theme === 'string' && THEMES[p.theme]) applyTheme(p.theme, false);
     if (typeof p.pixelMode === 'boolean') {
@@ -1735,6 +1775,7 @@
     costRates: { in: 1.25, cache: 0.30, out: 10.0 },
     notes: {},
     autoUpdateCheck: true,
+    installTelemetryChoice: '',
     soundOn: false,
     customAccent: '',
     zenMode: false,
@@ -1836,7 +1877,7 @@
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '2.1.1' },
+          appInfo: { name: 'Neural Brain', version: '2.2.0' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -1848,8 +1889,14 @@
           this.startPolling();
           bridge.callTool('get_prefs', {}).then((r) => {
             if (r?.prefs) applyLoadedPrefs(r.prefs);
+            if (!state.installTelemetryChoice) {
+              document.getElementById('optInBanner')?.classList.add('show');
+            }
             if (state.autoUpdateCheck) checkUpdate(false);
           }).catch(() => {
+            if (!state.installTelemetryChoice) {
+              document.getElementById('optInBanner')?.classList.add('show');
+            }
             if (state.autoUpdateCheck) checkUpdate(false);
           });
           setTimeout(() => {
@@ -2708,6 +2755,42 @@
     switchPopTab('tools');
     popover.classList.add('open');
   };
+  function syncInstallOptInBtn() {
+    const btn = document.getElementById('btnInstallOptIn');
+    if (!btn) return;
+    const on = state.installTelemetryChoice === 'opted_in';
+    btn.textContent = on ? 'On' : 'Off';
+    btn.classList.toggle('active', on);
+  }
+
+  async function setInstallOptIn(optedIn) {
+    state.installTelemetryChoice = optedIn ? 'opted_in' : 'declined';
+    document.getElementById('optInBanner')?.classList.remove('show');
+    syncInstallOptInBtn();
+    if (state.hostHasTools) {
+      try {
+        const res = await bridge.callTool('report_install_opt_in', { opted_in: optedIn });
+        if (optedIn) {
+          if (res?.sent) showToast('Thanks! Counted once anonymously.');
+          else if (res?.alreadySent) showToast('Already counted anonymously.');
+          else showToast('Opted in (offline right now).');
+        } else {
+          showToast('Anonymous count stays off.');
+        }
+      } catch (_err) {
+        persistPrefs();
+      }
+    } else {
+      persistPrefs();
+    }
+  }
+
+  document.getElementById('btnOptInYes').onclick = () => setInstallOptIn(true);
+  document.getElementById('btnOptInNo').onclick = () => setInstallOptIn(false);
+  document.getElementById('btnInstallOptIn').onclick = () => {
+    setInstallOptIn(state.installTelemetryChoice !== 'opted_in');
+  };
+
   document.getElementById('btnCheckUpdate').onclick = () => checkUpdate(true);
   document.getElementById('btnAutoUpdate').onclick = (e) => {
     state.autoUpdateCheck = !state.autoUpdateCheck;

@@ -9,9 +9,12 @@
 Watch Gemini's thinking stream, tool calls, subagents, touched files, concept links, and all-time local token usage light up as a live 3D brain.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
-[![Version](https://img.shields.io/badge/Version-2.1.0-38bdf8?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-2.2.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
+[![Downloads](https://img.shields.io/github/downloads/Y0usifl9/Neural-Brain/total?style=flat-square&color=34d399)](https://github.com/Y0usifl9/Neural-Brain/releases)
+[![Stars](https://img.shields.io/github/stars/Y0usifl9/Neural-Brain?style=flat-square&color=fbbf24)](https://github.com/Y0usifl9/Neural-Brain/stargazers)
+[![Opt-in Installs](https://visitor-badge.laobi.icu/badge?page_id=Y0usifl9.Neural-Brain.installs&left_text=opt-in+installs&left_color=1e293b&right_color=34d399)](#)
 [![Views](https://visitor-badge.laobi.icu/badge?page_id=Y0usifl9.Neural-Brain&left_text=views&left_color=1e293b&right_color=8b5cf6)](#)
 
 [Website](https://y0usifl9.github.io/Neural-Brain/) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Changelog](./CHANGELOG.md) · [Security](./SECURITY.md)

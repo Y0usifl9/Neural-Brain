@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.0
+- **Strictly opt-in, zero-ID anonymous install counter (default OFF)**: First-time users get a polite non-blocking prompt (`No thanks` / `Yes, count me`). Opting in sends a single zero-ID `+1` ping once; declining sends nothing. Toggleable anytime inside **`⋯ → Tools`**.
+- Added **`opt-in installs`** badge to `README.md` and transparent disclosure in `SECURITY.md`.
+
 ## 2.1.1
 - **Fixed GitHub auto-update SSL error on macOS**: Uses `certifi` / `/etc/ssl/cert.pem` strictly verified TLS contexts with automatic `curl` fallback (no insecure SSL bypass).
 - **Fixed `Summary Card`, `3D Snapshot`, and `Graph JSON` inside Antigravity**: Sandboxed iframes block `<a download>` — added `save_export` MCP tool to save PNG/JSON exports straight to `~/Downloads/` with a confirmation toast.
