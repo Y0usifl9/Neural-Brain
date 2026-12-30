@@ -14,15 +14,24 @@ import glob
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
+import urllib.request
+import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 APP_URI = "ui://neural-brain/app.html"
 APP_MIME = "text/html;profile=mcp-app"
-DEFAULT_HTML = Path(__file__).resolve().parent.parent / "ui" / "neural_map.html"
+PLUGIN_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_HTML = PLUGIN_ROOT / "ui" / "neural_map.html"
+REPO_URL = "https://github.com/Y0usifl9/Neural-Brain"
+REMOTE_MANIFEST_URL = "https://raw.githubusercontent.com/Y0usifl9/Neural-Brain/main/plugin.json"
+REMOTE_ARCHIVE_URL = "https://github.com/Y0usifl9/Neural-Brain/archive/refs/heads/main.zip"
+_UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "result": None}
 
 BRAIN_ROOTS = [
     os.path.expanduser("~/.gemini/antigravity/brain"),
@@ -30,10 +39,12 @@ BRAIN_ROOTS = [
     os.path.expanduser("~/.gemini/antigravity-cli/brain"),
 ]
 
+UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE)
+
 # In-memory parse cache: path -> (mtime, size, graph_dict)
 _GRAPH_CACHE: dict[str, tuple[float, int, dict[str, Any]]] = {}
-# Per-transcript full token cache: path -> (mtime, size, (in_tok, cache_tok, out_tok, by_day_dict))
-_TOKEN_CACHE: dict[str, tuple[float, int, tuple[int, int, int, dict[str, list[int]]]]] = {}
+# Per-transcript full token cache: path -> (mtime, size, (in_tok, cache_tok, out_tok, by_day, by_model))
+_TOKEN_CACHE: dict[str, tuple[float, int, tuple[int, int, int, dict[str, list[int]], dict[str, list[int]]]]] = {}
 
 _DATA_DIR = os.environ.get("PLUGIN_DATA") or os.path.join(os.path.expanduser("~"), ".config", "neural-brain")
 _PREFS_PATH = ""
@@ -53,7 +64,10 @@ def load_prefs() -> dict[str, Any]:
 
 
 def save_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
-    allowed = {"theme", "customAccent", "pixelMode", "showLabels", "heatmap", "soundOn", "autoOrbit", "showTicker"}
+    allowed = {
+        "theme", "customAccent", "pixelMode", "showLabels", "heatmap",
+        "soundOn", "autoOrbit", "showTicker", "costRates", "notes", "autoUpdateCheck",
+    }
     clean = {k: prefs[k] for k in allowed if k in prefs}
     path = _prefs_file()
     try:
@@ -423,6 +437,10 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
 
     # Track counts for file & concept hubs so only meaningful shared hubs appear
     file_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
+    file_tokens: dict[str, int] = collections.defaultdict(int)
+    file_write_counts: dict[str, int] = collections.defaultdict(int)
+    file_read_counts: dict[str, int] = collections.defaultdict(int)
+    tool_error_names: dict[str, int] = collections.defaultdict(int)
     concept_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
     thought_ids: list[str] = []
 
@@ -438,7 +456,9 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
     has_running = False
     latest_thinking: dict[str, Any] | None = None
     last_step_at = ""
+    first_step_ts = 0.0
     prev_step_ts = 0.0
+    recent_tok_events: list[tuple[float, int]] = []
     max_step_idx = 0
     title = "Conversation"
 
@@ -452,6 +472,8 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
         if created_at:
             last_step_at = created_at
         step_ts = _parse_iso(created_at)
+        if step_ts and not first_step_ts:
+            first_step_ts = step_ts
         duration_ms = 0
         if step_ts and prev_step_ts and step_ts >= prev_step_ts:
             delta = (step_ts - prev_step_ts) * 1000.0
@@ -508,6 +530,8 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             input_tokens += in_tok
             cache_tokens += ca_tok
             output_tokens += out_tok
+            if step_ts and (in_tok + out_tok) > 0:
+                recent_tok_events.append((step_ts, in_tok + out_tok))
 
             parent_id = last_flow_id
 
@@ -562,6 +586,7 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                 last_tool_ids = []
 
             new_tools: list[str] = []
+            turn_files: set[str] = set()
             for idx_tc, tc in enumerate(tool_calls):
                 if not isinstance(tc, dict):
                     continue
@@ -598,10 +623,28 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
 
                 # Extract files and concepts from tool args
                 arg_blob = json.dumps(targs, ensure_ascii=False)
-                for fp in _extract_file_refs(arg_blob):
+                tc_files = _extract_file_refs(arg_blob)
+                for fp in tc_files:
                     file_links[fp].append((tid, step_idx))
+                    turn_files.add(fp)
+                    if cat == "write":
+                        file_write_counts[fp] += 1
+                    elif cat == "read":
+                        file_read_counts[fp] += 1
                 for c in _extract_concepts(arg_blob):
                     concept_links[c].append((tid, step_idx))
+
+            # Also count files referenced directly inside thinking text for this turn
+            if thinking:
+                for fp in _extract_file_refs(thinking):
+                    turn_files.add(fp)
+
+            # Attribute this turn's input + output tokens across files touched in this turn
+            turn_tok = in_tok + out_tok
+            if turn_tok and turn_files:
+                share = turn_tok // len(turn_files)
+                for fp in turn_files:
+                    file_tokens[fp] += share
 
             last_tool_ids = new_tools
             continue
@@ -621,13 +664,25 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                             break
                 node = nodes[target_id]
                 node["_resultStep"] = step_idx
-                node["status"] = "ERROR" if (exit_code not in (None, 0)) else status
+                if exit_code not in (None, 0):
+                    node["status"] = "ERROR"
+                    node["backtrack"] = True
+                    tname_err = str(node.get("toolName") or "")
+                    if tname_err:
+                        tool_error_names[tname_err] += 1
+                else:
+                    node["status"] = status
                 if status == "RUNNING":
                     node["firing"] = True
                 snippet = _truncate(content.replace("\r", ""), 200)
                 if snippet:
                     node["resultPreview"] = snippet
                     node["fullAvailable"] = True
+                # Detect spawned subagent conversation UUID so we can expand its tree!
+                if node.get("type") == "subagent" and not node.get("subagentConvId"):
+                    m_uuid = UUID_RE.search(content)
+                    if m_uuid and m_uuid.group(0) != conv_id:
+                        node["subagentConvId"] = m_uuid.group(0)
             # Also track mentioned file paths sparingly
             if "Created At:" in content or "Showing lines" in content:
                 continue
@@ -652,6 +707,10 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
         first_step = min(si for _, si in unique_refs)
         last_step = max(si for _, si in unique_refs)
         count = len(unique_refs)
+        writes = file_write_counts.get(label, 0)
+        reads = file_read_counts.get(label, 0)
+        burn = file_tokens.get(label, 0)
+        is_backtrack = writes >= 3 or reads >= 4 or (writes >= 2 and reads >= 2)
         nodes[fid] = {
             "id": fid,
             "label": label,
@@ -663,8 +722,12 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "firing": any(nodes[nid]["firing"] for nid, _ in unique_refs),
             "weight": round(min(2.2, 1.0 + count * 0.24), 2),
             "count": count,
+            "writeCount": writes,
+            "readCount": reads,
+            "tokensBurned": burn,
+            "backtrack": is_backtrack,
             "layer": 3,
-            "preview": f"Referenced across {count} neural step{'s' if count != 1 else ''}: {label}",
+            "preview": f"Referenced across {count} step{'s' if count != 1 else ''} · {writes} edits · {reads} reads" + (f" · ~{burn:,} tok" if burn else ""),
             "fullAvailable": False,
         }
         for nid, si in unique_refs:
@@ -762,6 +825,84 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "firing": True,
         }
 
+    # Mark repeated tool calls that previously errored as backtrack/retries
+    if tool_error_names:
+        for n in nodes.values():
+            if n["type"] == "tool" and tool_error_names.get(str(n.get("toolName") or ""), 0) > 0:
+                n["retryCount"] = tool_error_names[str(n.get("toolName") or "")]
+                n["backtrack"] = True
+
+    top_token_files = [
+        {
+            "label": n["label"],
+            "tokens": n.get("tokensBurned", 0),
+            "count": n.get("count", 0),
+            "backtrack": bool(n.get("backtrack")),
+        }
+        for n in sorted(
+            (x for x in nodes.values() if x["type"] == "file" and x.get("tokensBurned", 0) > 0),
+            key=lambda x: x["tokensBurned"],
+            reverse=True,
+        )[:6]
+    ]
+    backtrack_count = sum(1 for n in nodes.values() if n.get("backtrack"))
+
+    # Attach expandable subagent child steps when local subagent transcripts exist
+    brain_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(path))))
+    sub_nodes_to_add: list[dict[str, Any]] = []
+    for n in list(nodes.values()):
+        sub_cid = n.get("subagentConvId")
+        if n.get("type") != "subagent" or not sub_cid:
+            continue
+        sub_path = os.path.join(brain_dir, sub_cid, ".system_generated", "logs", "transcript.jsonl")
+        if not os.path.isfile(sub_path):
+            continue
+        child_count = 0
+        try:
+            with open(sub_path, "r", encoding="utf-8", errors="replace") as sf:
+                for sline in sf:
+                    sobj = _parse_json_line(sline)
+                    if not sobj or sobj.get("type") != "PLANNER_RESPONSE":
+                        continue
+                    child_count += 1
+                    if child_count > 8:
+                        break
+                    s_think = str(sobj.get("thinking") or sobj.get("content") or "").strip()
+                    s_tools = [str(tc.get("name") or "") for tc in (sobj.get("tool_calls") or []) if isinstance(tc, dict)]
+                    cid_node = f"subchild-{sub_cid[:8]}-{child_count}"
+                    sub_nodes_to_add.append({
+                        "id": cid_node,
+                        "label": _truncate(s_tools[0] if s_tools else f"Sub-step #{child_count}", 22),
+                        "type": "tool" if s_tools else "thought",
+                        "category": _tool_category(s_tools[0]) if s_tools else "think",
+                        "stepIndex": n["stepIndex"],
+                        "status": str(sobj.get("status") or "DONE"),
+                        "firing": str(sobj.get("status") or "") == "RUNNING",
+                        "weight": 1.05,
+                        "layer": 5,
+                        "parentSubagent": n["id"],
+                        "preview": _truncate(s_think or (", ".join(s_tools)), 240),
+                        "fullAvailable": False,
+                    })
+        except OSError:
+            pass
+        if child_count:
+            n["subagentChildCount"] = child_count
+    for sn in sub_nodes_to_add:
+        nodes[sn["id"]] = sn
+        add_edge(sn["parentSubagent"], sn["id"], "spawn", 0.65, sn["stepIndex"], sn["firing"])
+
+    # Compute live token burn rate (tok/min) over recent turns & total session duration
+    burn_rate = 0
+    if len(recent_tok_events) >= 2:
+        tail_ev = recent_tok_events[-5:]
+        span_sec = max(5.0, tail_ev[-1][0] - tail_ev[0][0])
+        tok_sum = sum(v for _, v in tail_ev)
+        burn_rate = int(round((tok_sum / span_sec) * 60.0))
+    elif len(recent_tok_events) == 1:
+        burn_rate = recent_tok_events[0][1]
+    session_duration_sec = int(round(max(0.0, prev_step_ts - first_step_ts))) if (first_step_ts and prev_step_ts >= first_step_ts) else 0
+
     # Strip internal scratch keys before returning
     clean_nodes = []
     for n in nodes.values():
@@ -799,6 +940,10 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "cacheTokens": cache_tokens,
             "outputTokens": output_tokens,
             "isRunning": is_running,
+            "backtracks": backtrack_count,
+            "topTokenFiles": top_token_files,
+            "burnRatePerMin": burn_rate,
+            "durationSec": session_duration_sec,
             "_hasRunningStep": has_running,
             "_awaitingModel": awaiting_model,
             "ageSeconds": round(file_age, 1),
@@ -877,12 +1022,12 @@ def get_step_detail(
     return {"error": f"Step {step_index} not found."}
 
 
-def _sum_transcript_tokens(path: str) -> tuple[int, int, int, dict[str, list[int]]]:
-    """Sum every input, cache_read, and output token (plus per-day buckets) in a transcript."""
+def _sum_transcript_tokens(path: str) -> tuple[int, int, int, dict[str, list[int]], dict[str, list[int]]]:
+    """Sum every input, cache_read, and output token (plus per-day & per-model buckets) in a transcript."""
     try:
         st = os.stat(path)
     except OSError:
-        return (0, 0, 0, {})
+        return (0, 0, 0, {}, {})
     cached = _TOKEN_CACHE.get(path)
     if cached and cached[0] == st.st_mtime and cached[1] == st.st_size:
         return cached[2]
@@ -890,6 +1035,7 @@ def _sum_transcript_tokens(path: str) -> tuple[int, int, int, dict[str, list[int
     cache_sum = 0
     out_sum = 0
     by_day: dict[str, list[int]] = {}
+    by_model: dict[str, list[int]] = {}
     fallback_day = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d")
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
@@ -915,19 +1061,28 @@ def _sum_transcript_tokens(path: str) -> tuple[int, int, int, dict[str, list[int
                         bucket[0] += ti
                         bucket[1] += tc
                         bucket[2] += to
+                    mname = _humanize_model(obj.get("model"))
+                    mb = by_model.get(mname)
+                    if mb is None:
+                        by_model[mname] = [ti, tc, to]
+                    else:
+                        mb[0] += ti
+                        mb[1] += tc
+                        mb[2] += to
     except OSError:
-        return (0, 0, 0, {})
-    totals = (in_sum, cache_sum, out_sum, by_day)
+        return (0, 0, 0, {}, {})
+    totals = (in_sum, cache_sum, out_sum, by_day, by_model)
     _TOKEN_CACHE[path] = (st.st_mtime, st.st_size, totals)
     return totals
 
 
 def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, Any]:
-    """Aggregate tokens and daily history across every local Antigravity transcript."""
+    """Aggregate tokens, daily history, and per-model breakdown across every local transcript."""
     total_in = 0
     total_cache = 0
     total_out = 0
     daily_map: dict[str, list[int]] = {}
+    model_map: dict[str, list[int]] = {}
     seen_ids: set[str] = set()
     for root in _get_brain_roots(extra_roots):
         pattern = os.path.join(root, "*", ".system_generated", "logs", "transcript.jsonl")
@@ -936,7 +1091,7 @@ def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, A
             if conv_id in seen_ids:
                 continue
             seen_ids.add(conv_id)
-            ti, tc, to, by_day = _sum_transcript_tokens(path)
+            ti, tc, to, by_day, by_model = _sum_transcript_tokens(path)
             total_in += ti
             total_cache += tc
             total_out += to
@@ -948,6 +1103,14 @@ def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, A
                     b[0] += vals[0]
                     b[1] += vals[1]
                     b[2] += vals[2]
+            for mname, vals in by_model.items():
+                mb = model_map.get(mname)
+                if mb is None:
+                    model_map[mname] = [vals[0], vals[1], vals[2]]
+                else:
+                    mb[0] += vals[0]
+                    mb[1] += vals[1]
+                    mb[2] += vals[2]
     daily = [
         {
             "date": day,
@@ -958,6 +1121,20 @@ def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, A
         }
         for day, vals in sorted(daily_map.items())[-10:]
     ]
+    by_model_list = sorted(
+        (
+            {
+                "model": mname,
+                "input": vals[0],
+                "cache": vals[1],
+                "output": vals[2],
+                "total": vals[0] + vals[1] + vals[2],
+            }
+            for mname, vals in model_map.items()
+        ),
+        key=lambda x: x["total"],
+        reverse=True,
+    )[:6]
     return {
         "input": total_in,
         "cache": total_cache,
@@ -965,6 +1142,53 @@ def compute_all_time_tokens(extra_roots: list[str] | None = None) -> dict[str, A
         "total": total_in + total_cache + total_out,
         "conversations": len(seen_ids),
         "daily": daily,
+        "byModel": by_model_list,
+    }
+
+
+def compare_conversations(id_a: str | None, id_b: str | None, extra_roots: list[str] | None = None) -> dict[str, Any]:
+    """Compare two conversations side-by-side: stats, shared/unique files, and thinking timeline."""
+    convs = list_conversations(extra_roots=extra_roots, limit=30)
+    if not convs:
+        return {"error": "No local conversations found."}
+    by_id = {c["id"]: c for c in convs}
+    ca = by_id.get(id_a or "") or convs[0]
+    cb = by_id.get(id_b or "") or (convs[1] if len(convs) > 1 else convs[0])
+
+    def summarize(c: dict[str, Any]) -> dict[str, Any]:
+        g = build_graph(c["path"], c["id"])
+        s = g["stats"]
+        files = sorted({n["label"] for n in g["nodes"] if n["type"] == "file"})
+        thoughts = [
+            {"label": n["label"], "step": n["stepIndex"], "preview": n["preview"], "outTok": (n.get("tokens") or {}).get("out", 0)}
+            for n in g["nodes"] if n["type"] == "thought" and n["id"] != "thinking-live"
+        ][:8]
+        return {
+            "id": c["id"],
+            "title": g["title"],
+            "model": s.get("model", "Gemini"),
+            "neurons": s.get("neurons", 0),
+            "thoughts": s.get("thoughts", 0),
+            "tools": s.get("tools", 0),
+            "errors": sum(1 for n in g["nodes"] if n.get("status") == "ERROR"),
+            "backtracks": s.get("backtracks", 0),
+            "durationSec": s.get("durationSec", 0),
+            "inputTokens": s.get("inputTokens", 0),
+            "cacheTokens": s.get("cacheTokens", 0),
+            "outputTokens": s.get("outputTokens", 0),
+            "files": files,
+            "thoughtSnippets": thoughts,
+        }
+
+    sa = summarize(ca)
+    sb = summarize(cb)
+    set_a, set_b = set(sa["files"]), set(sb["files"])
+    return {
+        "a": sa,
+        "b": sb,
+        "sharedFiles": sorted(set_a & set_b),
+        "onlyA": sorted(set_a - set_b),
+        "onlyB": sorted(set_b - set_a),
     }
 
 
@@ -1156,6 +1380,161 @@ def _snapshot(conv_id: str | None = None, extra_roots: list[str] | None = None) 
     return payload
 
 
+def _read_local_version() -> str:
+    try:
+        pj = json.loads((PLUGIN_ROOT / "plugin.json").read_text(encoding="utf-8"))
+        return str(pj.get("version") or "0.0.0")
+    except Exception:
+        return "0.0.0"
+
+
+def _parse_version(v: str) -> tuple[int, ...]:
+    nums = [int(x) for x in re.findall(r"\d+", str(v or ""))[:4]]
+    return tuple(nums) if nums else (0,)
+
+
+def check_for_updates(force: bool = False) -> dict[str, Any]:
+    """Check GitHub main branch plugin.json for a newer release (zero user data sent)."""
+    now = time.time()
+    cached_res = _UPDATE_CACHE.get("result")
+    if not force and cached_res and (now - float(_UPDATE_CACHE.get("ts") or 0)) < 3600.0:
+        return cached_res
+
+    current = _read_local_version()
+    is_git_repo = (PLUGIN_ROOT / ".git").exists()
+    result: dict[str, Any] = {
+        "currentVersion": current,
+        "latestVersion": current,
+        "updateAvailable": False,
+        "isGitRepo": is_git_repo,
+        "repoUrl": REPO_URL,
+        "checkedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    try:
+        req = urllib.request.Request(
+            REMOTE_MANIFEST_URL,
+            headers={"User-Agent": f"neural-brain/{current}"},
+        )
+        with urllib.request.urlopen(req, timeout=4.5) as resp:
+            raw = resp.read(65536).decode("utf-8", errors="replace")
+        remote_pj = json.loads(raw)
+        latest = str(remote_pj.get("version") or current)
+        result["latestVersion"] = latest
+        result["updateAvailable"] = _parse_version(latest) > _parse_version(current)
+    except Exception as exc:
+        result["error"] = str(exc)
+
+    _UPDATE_CACHE["ts"] = now
+    _UPDATE_CACHE["result"] = result
+    return result
+
+
+def _safe_extract_zip(zf: zipfile.ZipFile, dest_dir: str) -> None:
+    dest_real = os.path.realpath(dest_dir)
+    for info in zf.infolist():
+        target = os.path.realpath(os.path.join(dest_dir, info.filename))
+        if not (target == dest_real or target.startswith(dest_real + os.sep)):
+            raise ValueError(f"Unsafe zip path rejected: {info.filename}")
+        zf.extract(info, dest_dir)
+
+
+def _install_from_archive(archive_path: str, target_root: Path) -> str:
+    """Safely extract runtime plugin files from archive into target_root, preserving custom Python command."""
+    if (target_root / ".git").exists():
+        raise RuntimeError("This copy is a Git repository — run `git pull` instead of auto-overwriting it.")
+
+    # Preserve customized mcp_config.json command (e.g. explicit macOS Python path)
+    old_cmd: str | None = None
+    old_mcp_path = target_root / "mcp_config.json"
+    if old_mcp_path.is_file():
+        try:
+            old_mc = json.loads(old_mcp_path.read_text(encoding="utf-8"))
+            srv = old_mc.get("mcpServers", {}).get("neural_brain") or {}
+            if isinstance(srv.get("command"), str) and srv["command"]:
+                old_cmd = srv["command"]
+        except Exception:
+            pass
+
+    tmp_extract = tempfile.mkdtemp(prefix="neural-brain-upd-")
+    try:
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            _safe_extract_zip(zf, tmp_extract)
+        entries = [Path(tmp_extract) / name for name in os.listdir(tmp_extract)]
+        src_root = entries[0] if (len(entries) == 1 and entries[0].is_dir()) else Path(tmp_extract)
+        if not (src_root / "plugin.json").is_file() or not (src_root / "server" / "neural_mcp.py").is_file():
+            raise RuntimeError("Downloaded archive is missing plugin.json or server/neural_mcp.py.")
+
+        allowed_files = ("plugin.json", "mcp_config.json", "README.md", "LICENSE", "SECURITY.md", "CHANGELOG.md")
+        allowed_dirs = ("assets", "server", "ui")
+        target_root.mkdir(parents=True, exist_ok=True)
+        for fname in allowed_files:
+            src_f = src_root / fname
+            if src_f.is_file():
+                shutil.copy2(src_f, target_root / fname)
+        for dname in allowed_dirs:
+            src_d = src_root / dname
+            if src_d.is_dir():
+                dst_d = target_root / dname
+                if dst_d.exists():
+                    shutil.rmtree(dst_d)
+                shutil.copytree(src_d, dst_d)
+
+        # Restore custom Python command if the user had configured a non-default path
+        new_mcp_path = target_root / "mcp_config.json"
+        if old_cmd and old_cmd != "python3" and new_mcp_path.is_file():
+            try:
+                new_mc = json.loads(new_mcp_path.read_text(encoding="utf-8"))
+                srv = new_mc.get("mcpServers", {}).get("neural_brain")
+                if isinstance(srv, dict):
+                    srv["command"] = old_cmd
+                    new_mcp_path.write_text(json.dumps(new_mc, indent=2) + "\n", encoding="utf-8")
+            except Exception:
+                pass
+
+        new_pj = json.loads((target_root / "plugin.json").read_text(encoding="utf-8"))
+        return str(new_pj.get("version") or "0.0.0")
+    finally:
+        shutil.rmtree(tmp_extract, ignore_errors=True)
+
+
+def apply_update() -> dict[str, Any]:
+    """Download the latest release archive from GitHub and update PLUGIN_ROOT in place."""
+    if (PLUGIN_ROOT / ".git").exists():
+        return {
+            "ok": False,
+            "isGitRepo": True,
+            "error": "This copy is a Git repository — run `git pull` instead of overwriting local files.",
+        }
+    tmp_zip = ""
+    try:
+        current = _read_local_version()
+        req = urllib.request.Request(
+            REMOTE_ARCHIVE_URL,
+            headers={"User-Agent": f"neural-brain/{current}"},
+        )
+        fd, tmp_zip = tempfile.mkstemp(prefix="neural-brain-", suffix=".zip")
+        os.close(fd)
+        with urllib.request.urlopen(req, timeout=20.0) as resp, open(tmp_zip, "wb") as out:
+            shutil.copyfileobj(resp, out)
+        new_ver = _install_from_archive(tmp_zip, PLUGIN_ROOT)
+        _UPDATE_CACHE["ts"] = 0.0
+        _UPDATE_CACHE["result"] = None
+        return {
+            "ok": True,
+            "updatedTo": new_ver,
+            "restartRequired": True,
+            "repoUrl": REPO_URL,
+        }
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    finally:
+        if tmp_zip and os.path.exists(tmp_zip):
+            try:
+                os.unlink(tmp_zip)
+            except OSError:
+                pass
+
+
 def _load_app_html() -> str:
     env_html = os.environ.get("NEURAL_MAP_HTML")
     path = Path(env_html) if env_html else DEFAULT_HTML
@@ -1253,13 +1632,57 @@ TOOLS = [
     {
         "name": "save_prefs",
         "title": "Save user preferences",
-        "description": "Persist visualizer preferences locally.",
+        "description": "Persist visualizer preferences and pinned step notes locally.",
         "inputSchema": {
             "type": "object",
             "properties": {
                 "prefs": {"type": "object"},
             },
             "required": ["prefs"],
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+    {
+        "name": "compare_conversations",
+        "title": "Compare two conversations",
+        "description": "Return side-by-side thinking diff, token counts, errors, and file overlap between two conversations.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "id_a": {"type": "string"},
+                "id_b": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+    {
+        "name": "check_update",
+        "title": "Check for plugin updates",
+        "description": "Check the Neural Brain GitHub repository plugin.json for a newer version.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "force": {"type": "boolean"},
+            },
+            "additionalProperties": False,
+        },
+        "_meta": {
+            "ui": {"visibility": ["app"]},
+        },
+    },
+    {
+        "name": "apply_update",
+        "title": "Apply plugin update",
+        "description": "Download and safely install the latest Neural Brain release from GitHub.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {},
             "additionalProperties": False,
         },
         "_meta": {
@@ -1297,7 +1720,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "1.5.0",
+                        "version": "2.1.0",
                     },
                 },
             }
@@ -1440,6 +1863,43 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     "id": req_id,
                     "result": {
                         "content": [{"type": "text", "text": "Saved preferences"}],
+                        "structuredContent": res,
+                    },
+                }
+
+            if tname == "compare_conversations":
+                diff_res = compare_conversations(
+                    targs.get("id_a"),
+                    targs.get("id_b"),
+                    extra_roots=extra_roots,
+                )
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": "Compared conversations"}],
+                        "structuredContent": diff_res,
+                    },
+                }
+
+            if tname == "check_update":
+                upd = check_for_updates(force=bool(targs.get("force")))
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": f"v{upd['currentVersion']} -> v{upd['latestVersion']}"}],
+                        "structuredContent": upd,
+                    },
+                }
+
+            if tname == "apply_update":
+                res = apply_update()
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "content": [{"type": "text", "text": res.get("updatedTo") or res.get("error") or "Update finished"}],
                         "structuredContent": res,
                     },
                 }

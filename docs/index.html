@@ -335,7 +335,7 @@
   <!-- HERO -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v1.5</div>
+      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v2.1</div>
       <h1>Watch Gemini <span class="accent-text">think in 3D.</span></h1>
       <p class="lead">
         A zero-dependency Antigravity extension that maps Gemini's live reasoning stream, tool calls, files, concepts, and all-time local token usage—in crisp vector geometry or retro pixel mode.
@@ -462,7 +462,7 @@
 
   <!-- FEATURES -->
   <section id="features">
-    <h2 class="sec-title">Everything inside v1.5</h2>
+    <h2 class="sec-title">Everything inside v2.1</h2>
     <p class="sec-sub">Clean by default, tactile when Gemini is working.</p>
     <div class="grid-3">
       <div class="card">
@@ -478,16 +478,20 @@
         <p>Auto-follows your latest active conversation and lights up a pulsing <code>Thinking…</code> neuron the moment a prompt or tool result lands.</p>
       </div>
       <div class="card">
-        <h3>All-time token tracker</h3>
-        <p>Sums every <code>input</code>, <code>cache_read</code>, and <code>output</code> token across all local Antigravity transcripts with fast per-file caching.</p>
+        <h3>All-time tokens, cost &amp; models</h3>
+        <p>Sums every local <code>input</code>, <code>cache</code>, and <code>output</code> token with editable $/1M cost estimates, a daily bar chart, per-model breakdown, and a live <code>tok/min</code> speedometer.</p>
       </div>
       <div class="card">
         <h3>5 live themes</h3>
         <p>Switch instantly between <strong>Obsidian</strong>, <strong>Cyber</strong>, <strong>Solar</strong>, <strong>Arctic</strong>, and <strong>Daylight</strong>—updating the HUD and 3D palettes together.</p>
       </div>
       <div class="card">
-        <h3>Replay, bookmarks &amp; inspector</h3>
-        <p>Jump between prompts, errors, and subagents, scrub milestones step-by-step, keep <code>Names: Off</code> for a quiet canvas, or click any neuron for full thinking text.</p>
+        <h3>Focus Trail scrubber &amp; bookmarks</h3>
+        <p>Scrub right from the slim bottom dock—spotlighting the exact nodes active before any mistake—and jump between prompts, errors, and subagents.</p>
+      </div>
+      <div class="card">
+        <h3>Backtrack loops &amp; per-file token burn</h3>
+        <p>Automatically flags repeatedly edited files and retried tools with <strong>Loops</strong>, and shows which files burned the most attributed turn tokens.</p>
       </div>
       <div class="card">
         <h3>Galaxy view</h3>
@@ -498,8 +502,8 @@
         <p>Highlight slow steps and heavy token turns with <strong>Heat</strong>, or click <strong>Errors</strong> to isolate failures and retries instantly.</p>
       </div>
       <div class="card">
-        <h3>Export, sound, custom accent &amp; Zen</h3>
-        <p>Save <code>PNG</code>/<code>JSON</code> snapshots, toggle opt-in synth chimes or 8-bit blips, pick any custom accent color (saved locally), or hit <code>H</code> for screenshot mode.</p>
+        <h3>Compare chats, cards, notes &amp; updates</h3>
+        <p>Diff two conversations side-by-side, export 1200×630 shareable PNG cards, expand subagent trees, pin notes, and get one-click GitHub auto-updates.</p>
       </div>
     </div>
   </section>
@@ -529,7 +533,7 @@
   <!-- PRIVACY -->
   <section>
     <div class="callout">
-      <strong>Privacy &amp; transparency:</strong> The Neural Brain <strong>plugin</strong> runs <strong>100% locally</strong> with zero outbound network requests, zero telemetry, and no external scripts. Google's internal neural-network weights and activations in cloud servers are not exposed—this plugin visualizes Gemini's observable reasoning stream, tool calls, files, concepts, and token counts recorded in your local Antigravity transcripts.
+      <strong>Privacy &amp; transparency:</strong> The Neural Brain <strong>plugin</strong> keeps all transcripts <strong>100% local</strong> with zero telemetry and no external scripts. The only network request is an optional, toggleable check against <code>plugin.json</code> on GitHub for new releases (zero user data sent). Google's internal cloud neural-network weights are not exposed—this plugin visualizes Gemini's observable reasoning stream from local Antigravity logs.
     </div>
   </section>
 </main>

@@ -1,8 +1,8 @@
 # Security & Privacy Policy
 
-**Neural Brain** runs **100% locally** on your machine.
+**Neural Brain** keeps all of your conversation data **100% local**.
 
-- **Zero network access:** The Python MCP server (`server/neural_mcp.py`) makes no outbound HTTP/WebSocket calls and collects no telemetry.
-- **Read-only transcript access:** It reads local Antigravity conversation transcripts (`transcript.jsonl` / `transcript_full.jsonl`) to build the visualization graph and compute all-time local token counts, and never modifies them.
+- **Read-only local transcripts:** It reads local Antigravity transcripts (`transcript.jsonl` / `transcript_full.jsonl`) strictly on your machine and never uploads them or collects telemetry.
+- **Optional GitHub update check:** By default (toggleable via **`⋯ → Tools → Auto: On / Off`**), the server checks `https://raw.githubusercontent.com/Y0usifl9/Neural-Brain/main/plugin.json` once per hour for a newer version string—sending **zero user data**. Clicking **`Update Now`** downloads the official `main.zip` archive from GitHub, validates against path traversal, preserves any custom `mcp_config.json` Python path, and skips overwriting if `.git/` exists.
 - **Strict iframe CSP:** The UI (`ui/neural_map.html`) is a single self-contained HTML file with no external CDNs, scripts, or fonts.
 - **Reporting a vulnerability:** Please open a private security advisory or issue at https://github.com/Y0usifl9/Neural-Brain/issues. Do not include private transcripts or API keys in public reports.

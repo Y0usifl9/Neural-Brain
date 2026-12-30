@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.1.0
+- **Auto-update check from GitHub (`check_update` / `apply_update`)**: Checks `plugin.json` on `Y0usifl9/Neural-Brain` once per hour (zero user data sent, toggleable via **`Auto: On / Off`** in `⋯ → Tools`).
+- **One-click `Update Now`**: Safely downloads and installs the latest GitHub archive without requiring `git`, rejects path-traversal zip entries, preserves customized `mcp_config.json` Python paths, and refuses to overwrite Git dev clones.
+- Updated `SECURITY.md` and docs to transparently document the optional GitHub update check.
+
+## 2.0.0
+- **Prettier Tabbed UI (`View` · `Stats` · `Tools`)**: Elevated glassmorphism with subtle inner sheen, clean scrollbars, top-bar pill dividers, and organized tabs so the 3D view stays uncluttered.
+- **Estimated Cost Counter (`~$`)**: Approximate all-time and session cost with editable $/1M `In / Cache / Out` rates persisted locally.
+- **Model Breakdown Chart**: Segmented bar + legend showing which models burned what share of your all-time tokens.
+- **Live Token Burn Rate (`tok/min`)**: Dynamic emerald/amber/crimson pill in the top bar that spikes when loops burn tokens fast.
+- **Thinking Diff / Side-by-Side Compare**: Compare any two conversations (`compare_conversations`) for token deltas, errors/loops, shared files, and thinking snippets.
+- **Shareable Summary Card (`Card PNG`)**: Generates a 1200×630 social-ready card combining the live 3D brain and session stats.
+- **Path / Regex Graph Filter**: Filter or `!exclude` nodes with live regex validation.
+- **Expandable Subagent Trees**: Automatically detects spawned subagent transcripts and expands/collapses their child steps inside the 3D brain.
+- **Pinned Step Notes**: Pin custom notes (e.g. *"hallucinated API here"*) onto any neuron—saved locally, marked with golden pins in 3D and on the Timeline Scrubber.
+
+## 1.6.0
+- **Always-visible Timeline Scrubber & Focus Trail**: Moved the chain-of-thought slider (with colored bookmark dots and `‹` `▶` `›`) out of `⋯` into an ultra-slim bottom dock. Scrubbing backward spotlights the active step and immediate prior step so you can see exactly which nodes fired right before any mistake.
+- **Backtrack / Loop Detection (`Loops`)**: Automatically flags files edited/read repeatedly and errored/retried tools with a dashed amber warning ring, `LOOP / RETRY` badge, and one-click `Loops` filter.
+- **Per-File Token Burn**: Attributes turn `input + output` tokens across touched files and renders a compact **Top Attributed Files** bar chart inside `⋯` (plus exact counts in the file Inspector).
+
 ## 1.5.0
 - **Galaxy View (`Galaxy`)**: View multiple recent conversations as orbiting 3D clusters linked by shared files and concepts; click any hub to jump in.
 - **Activity Heatmap (`Heat`)**: Color and scale neurons by output tokens and step duration (`durationMs`).

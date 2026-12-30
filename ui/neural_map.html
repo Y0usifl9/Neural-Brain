@@ -62,11 +62,18 @@
 
   .glass {
     background: var(--panel);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), var(--shadow);
   }
+  [data-theme="light"] .glass {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), var(--shadow);
+  }
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
 
   /* Subtle CRT scanlines only when Pixel Mode is active */
   body.pixel-mode::after {
@@ -165,23 +172,271 @@
   }
   button.btn.icon { padding: 3px 6px; font-size: 12px; }
 
-  /* COLLAPSIBLE CONTROLS POPOVER (keeps canvas uncluttered) */
+  /* COLLAPSIBLE TABBED CONTROLS POPOVER */
   .popover {
     position: fixed;
-    top: 44px;
+    top: 46px;
     right: 8px;
-    width: 248px;
-    max-height: calc(100vh - 64px);
+    width: 284px;
+    max-height: calc(100vh - 76px);
     overflow-y: auto;
-    border-radius: 14px;
+    border-radius: 16px;
     padding: 10px;
     z-index: 26;
     background: var(--panel-strong);
     display: none;
     flex-direction: column;
-    gap: 9px;
+    gap: 10px;
   }
   .popover.open { display: flex; }
+  .pop-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(148, 163, 184, 0.09);
+    border: 1px solid var(--border);
+  }
+  .pop-tab {
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: var(--sans);
+    font-size: 10.5px;
+    font-weight: 650;
+    padding: 5px 6px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .pop-tab:hover { color: var(--text); }
+  .pop-tab.active {
+    background: var(--panel-strong);
+    color: var(--accent);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+  }
+  .tab-pane { display: none; flex-direction: column; gap: 10px; }
+  .tab-pane.active { display: flex; }
+  .burn-pill {
+    font-size: 9.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(52, 211, 153, 0.35);
+    color: #34d399;
+    background: rgba(52, 211, 153, 0.12);
+    display: none;
+    white-space: nowrap;
+  }
+  .burn-pill.show { display: inline-flex; align-items: center; gap: 3px; }
+  .burn-pill.warm { color: #fbbf24; border-color: rgba(251, 191, 36, 0.4); background: rgba(251, 191, 36, 0.13); }
+  .burn-pill.hot { color: #fb7185; border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.15); animation: pulse 1s ease-in-out infinite; }
+  .update-pill {
+    display: none;
+    align-items: center;
+    gap: 3px;
+    font-size: 9.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.48);
+    color: #38bdf8;
+    background: rgba(56, 189, 248, 0.14);
+    cursor: pointer;
+    font-family: var(--sans);
+    white-space: nowrap;
+  }
+  .update-pill.show { display: inline-flex; }
+  .update-card {
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, 0.05);
+    border-radius: 10px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .update-status { font-size: 10.5px; color: var(--text-dim); line-height: 1.35; }
+  .top-div { width: 1px; height: 11px; background: var(--border); flex-shrink: 0; }
+  .cost-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .cost-est {
+    font-size: 13px;
+    font-weight: 700;
+    color: #34d399;
+    font-variant-numeric: tabular-nums;
+  }
+  .rates-grid {
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+  .rates-grid.open { display: grid; }
+  .rates-grid label { display: flex; flex-direction: column; gap: 2px; font-size: 8.5px; color: var(--text-mute); text-transform: uppercase; }
+  .rates-grid input {
+    width: 100%;
+    background: rgba(148, 163, 184, 0.09);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 10px;
+    padding: 3px 5px;
+    font-family: var(--mono);
+  }
+  .model-bar {
+    height: 7px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    gap: 1px;
+    background: rgba(148, 163, 184, 0.14);
+    margin: 5px 0 6px;
+  }
+  .model-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 9.5px;
+    color: var(--text-dim);
+  }
+  .model-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-variant-numeric: tabular-nums; }
+  .model-row .left { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px;
+  }
+  .tool-card-btn {
+    border: 1px solid var(--border);
+    background: rgba(148, 163, 184, 0.06);
+    color: var(--text);
+    border-radius: 10px;
+    padding: 8px 9px;
+    text-align: left;
+    cursor: pointer;
+    font-family: var(--sans);
+    transition: all 0.14s ease;
+  }
+  .tool-card-btn:hover { border-color: var(--accent); background: rgba(192, 132, 252, 0.12); transform: translateY(-1px); }
+  .tool-card-btn .t { font-size: 11px; font-weight: 650; display: block; }
+  .tool-card-btn .d { font-size: 9.5px; color: var(--text-mute); display: block; margin-top: 2px; }
+  .notes-list { display: flex; flex-direction: column; gap: 5px; }
+  .note-item {
+    border: 1px solid rgba(250, 204, 21, 0.28);
+    background: rgba(250, 204, 21, 0.07);
+    border-radius: 9px;
+    padding: 6px 8px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+    font-family: var(--sans);
+  }
+  .note-item:hover { border-color: #facc15; }
+  .note-item .nt { font-size: 10px; font-weight: 700; color: #facc15; }
+  .note-item .nb { font-size: 10.5px; color: var(--text-dim); margin-top: 2px; display: block; }
+  .note-editor {
+    display: flex;
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .note-editor input {
+    flex: 1;
+    background: rgba(148, 163, 184, 0.08);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 5px 8px;
+    font-size: 11px;
+    font-family: var(--sans);
+    outline: none;
+  }
+  .note-editor input:focus { border-color: #facc15; }
+  .regex-err { border-color: #f43f5e !important; }
+  /* COMPARE MODAL */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background: rgba(2, 4, 12, 0.65);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .compare-modal {
+    width: min(760px, 100%);
+    max-height: 86vh;
+    border-radius: 16px;
+    background: var(--panel-strong);
+    border: 1px solid var(--border-bright);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .compare-head {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .compare-pickers {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .compare-body {
+    padding: 12px 14px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    user-select: text;
+  }
+  .compare-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .compare-col {
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    padding: 10px;
+    background: rgba(148, 163, 184, 0.04);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .compare-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .snip {
+    font-size: 10.5px;
+    color: var(--text-dim);
+    border-left: 2px solid var(--accent);
+    padding: 3px 0 3px 7px;
+    line-height: 1.38;
+  }
+  @media (max-width: 600px) {
+    .compare-pickers, .compare-cols { grid-template-columns: 1fr; }
+  }
   .pop-label {
     font-size: 9.5px;
     font-weight: 700;
@@ -292,6 +547,7 @@
   /* Screenshot / Zen Mode */
   body.zen-mode .topbar,
   body.zen-mode .popover,
+  body.zen-mode .bottom-dock,
   body.zen-mode .ticker,
   body.zen-mode .inspector,
   body.zen-mode .replay-chip,
@@ -381,24 +637,96 @@
   #tooltip .tt-label { font-size: 11px; font-weight: 650; }
   #tooltip .tt-type { font-size: 9px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-mute); }
 
-  /* SINGLE COMPACT BOTTOM THINKING PILL */
-  .ticker {
+  /* BOTTOM DOCK: SLIM THINKING PILL + VISIBLE TIMELINE SCRUBBER */
+  .bottom-dock {
     position: fixed;
     left: 8px;
     right: 8px;
     bottom: 8px;
     z-index: 18;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    pointer-events: none;
+    transition: right 0.2s ease, opacity 0.16s ease;
+  }
+  body.inspector-open .bottom-dock { right: 312px; }
+  .ticker {
+    pointer-events: auto;
     border-radius: 999px;
-    padding: 6px 10px;
+    padding: 5px 10px;
     display: flex;
     align-items: center;
     gap: 8px;
     cursor: pointer;
     border-color: var(--border-bright);
-    transition: right 0.2s ease, opacity 0.16s ease;
+    transition: opacity 0.16s ease;
   }
-  body.inspector-open .ticker { right: 312px; }
-  body.ticker-hidden .ticker { opacity: 0; pointer-events: none; }
+  body.ticker-hidden .ticker { display: none; }
+  .scrubber-dock {
+    pointer-events: auto;
+    border-radius: 999px;
+    padding: 3px 9px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .scrubber-track-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 60px;
+  }
+  .scrubber-track-wrap input[type="range"] {
+    width: 100%;
+    height: 3px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .scrubber-meta {
+    font-size: 9.5px;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    min-width: 44px;
+    text-align: right;
+  }
+  .burn-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+  .burn-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 9.5px;
+    color: var(--text-dim);
+  }
+  .burn-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .burn-bar {
+    height: 3px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+  }
+  .burn-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+  }
+  body.zen-mode .bottom-dock,
   .ticker-orb {
     width: 7px; height: 7px; border-radius: 50%;
     background: #e879f9;
@@ -548,7 +876,7 @@
   @media (max-width: 520px) {
     .brand-title { display: none; }
     .inspector { width: calc(100% - 16px); top: auto; max-height: 58%; }
-    body.inspector-open .ticker { opacity: 0; pointer-events: none; }
+    body.inspector-open .bottom-dock { opacity: 0; pointer-events: none; }
   }
 </style>
 </head>
@@ -561,7 +889,10 @@
     <span id="statusDot" class="status-dot demo"></span>
     <span class="brand-title">Neural Brain</span>
     <span id="modeTag" class="mode-tag demo">DEMO</span>
-    <button id="topAllTimeBtn" class="top-tok-btn" title="All-time tokens across local transcripts (click for breakdown)">— tok</button>
+    <span class="top-div"></span>
+    <button id="topAllTimeBtn" class="top-tok-btn" title="All-time local tokens & estimated cost (click for Stats)">— tok</button>
+    <span id="burnPill" class="burn-pill" title="Live token burn rate (tokens per minute)">0/m</span>
+    <button id="updatePill" class="update-pill" title="New version available on GitHub (click to update)">↑ Update</button>
   </div>
   <div class="actions glass">
     <button id="btnPixel" class="btn" title="Toggle retro pixelated neuron mode">Pixel: Off</button>
@@ -571,68 +902,146 @@
   </div>
 </div>
 
-<!-- Collapsible Controls Popover -->
+<!-- Collapsible Tabbed Controls Popover -->
 <div id="popover" class="popover glass">
-  <div>
-    <div class="pop-label"><span>Conversation</span><span id="modelLabel">Gemini</span></div>
-    <select id="convSelect" class="conv-select">
-      <option value="">Auto (latest active)</option>
-    </select>
+  <div class="pop-tabs">
+    <button class="pop-tab active" data-tab="view">View</button>
+    <button class="pop-tab" data-tab="stats">Stats</button>
+    <button class="pop-tab" data-tab="tools">Tools</button>
   </div>
-  <div>
-    <div class="pop-label">Search</div>
-    <input id="searchInput" class="search-input" type="text" placeholder="Find neuron…" />
-  </div>
-  <div>
-    <div class="pop-label">Filter</div>
-    <div id="filterGrid" class="filter-grid"></div>
-  </div>
-  <div>
-    <div class="pop-label">Theme &amp; Custom Accent</div>
-    <div id="themeSwatches" class="theme-swatches"></div>
-    <div class="accent-row">
-      <input id="accentPicker" type="color" value="#c084fc" title="Pick custom accent color" />
-      <span>Custom accent</span>
-      <button id="btnClearAccent" class="btn" style="padding:1px 6px;font-size:9.5px;margin-left:auto" title="Reset theme accent">↺</button>
+
+  <!-- TAB 1: VIEW -->
+  <div id="tab-view" class="tab-pane active">
+    <div>
+      <div class="pop-label"><span>Conversation</span><span id="modelLabel">Gemini</span></div>
+      <select id="convSelect" class="conv-select">
+        <option value="">Auto (latest active)</option>
+      </select>
+    </div>
+    <div>
+      <div class="pop-label"><span>Search &amp; Path / Regex</span><span style="font-weight:500">!exclude</span></div>
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <input id="searchInput" class="search-input" type="text" placeholder="Find neuron…" />
+        <input id="regexInput" class="search-input" type="text" placeholder="Regex / path (e.g. ^src/|!test)" style="font-family:var(--mono);font-size:10px" />
+      </div>
+    </div>
+    <div>
+      <div class="pop-label">Filter</div>
+      <div id="filterGrid" class="filter-grid"></div>
+    </div>
+    <div>
+      <div class="pop-label">Theme &amp; Custom Accent</div>
+      <div id="themeSwatches" class="theme-swatches"></div>
+      <div class="accent-row">
+        <input id="accentPicker" type="color" value="#c084fc" title="Pick custom accent color" />
+        <span>Custom accent</span>
+        <button id="btnClearAccent" class="btn" style="padding:1px 6px;font-size:9.5px;margin-left:auto" title="Reset theme accent">↺</button>
+      </div>
+    </div>
+    <div class="pop-row">
+      <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy">Galaxy</button>
+      <button id="btnHeat" class="btn" title="Color neurons by tokens & duration">Heat</button>
+      <button id="btnErrors" class="btn" title="Highlight errors & slow bottlenecks">Errors</button>
+      <button id="btnLoops" class="btn" title="Highlight backtracking, retries & repeatedly edited files">Loops</button>
+      <button id="btnSubTrees" class="btn active" title="Expand or collapse subagent child trees">Sub-Trees</button>
+      <button id="btnSound" class="btn" title="Opt-in sound blips when neurons flash">Sound: Off</button>
+      <button id="btnZen" class="btn" title="Hide all UI for screenshots (H / Esc)">Zen</button>
+      <button id="btnMode" class="btn">Live</button>
+      <button id="btnTickerToggle" class="btn active">Thinking Bar</button>
+      <button id="btnReset" class="btn">Reset</button>
+      <button id="btnTheme" class="btn">◐ Theme</button>
     </div>
   </div>
-  <div>
-    <div class="pop-label"><span>Timeline &amp; Bookmarks</span><span id="timeMeta">Step 0 / 0</span></div>
-    <div id="bmTrack" class="bm-track" title="Key moments: Prompts (cyan), Subagents (rose), Errors (red)"></div>
-    <div class="timeline-row">
-      <button id="btnPrevBm" class="btn" style="border:1px solid var(--border);padding:3px 5px" title="Previous bookmark">‹</button>
-      <button id="btnReplay" class="btn" style="border:1px solid var(--border)">▶</button>
-      <input id="timeSlider" type="range" min="0" max="1" value="1" step="1" />
-      <button id="btnNextBm" class="btn" style="border:1px solid var(--border);padding:3px 5px" title="Next bookmark">›</button>
+
+  <!-- TAB 2: STATS & COST -->
+  <div id="tab-stats" class="tab-pane">
+    <div class="alltime-card">
+      <div class="pop-label" style="margin-bottom:2px">
+        <span>All-Time Local Tokens</span>
+        <span id="allTimeConvs">0 chats</span>
+      </div>
+      <div class="cost-row">
+        <div id="allTimeTotal" class="alltime-total" title="Total tokens summed from local Antigravity transcripts">0</div>
+        <button id="btnToggleRates" class="btn" style="padding:1px 6px;font-size:10px" title="Edit estimated $/1M token rates">
+          <span id="allTimeCost" class="cost-est">~$0.00</span> ✎
+        </button>
+      </div>
+      <div class="alltime-sub">
+        <span>In <b id="allTimeIn">0</b></span>
+        <span>Cache <b id="allTimeCache">0</b></span>
+        <span>Out <b id="allTimeOut">0</b></span>
+      </div>
+      <div id="ratesGrid" class="rates-grid">
+        <label>In $/1M<input id="rateIn" type="number" step="0.05" min="0" value="1.25" /></label>
+        <label>Cache $/1M<input id="rateCache" type="number" step="0.05" min="0" value="0.30" /></label>
+        <label>Out $/1M<input id="rateOut" type="number" step="0.1" min="0" value="10.00" /></label>
+      </div>
+      <svg id="tokChart" class="tok-chart" viewBox="0 0 220 36" preserveAspectRatio="none" aria-label="Daily token usage chart"></svg>
+      <div id="modelSection" style="display:none;margin-top:7px;padding-top:6px;border-top:1px solid var(--border)">
+        <div class="pop-label" style="margin-bottom:2px"><span>Model Breakdown</span></div>
+        <div id="modelBar" class="model-bar"></div>
+        <div id="modelLegend" class="model-legend"></div>
+      </div>
+      <div id="burnList" class="burn-list" style="display:none"></div>
+    </div>
+    <div class="pop-stats">
+      <span><b id="statNeurons">0</b> neurons</span>
+      <span><b id="statSynapses">0</b> synapses</span>
+      <span><b id="statTokens">0</b> chat tok</span>
     </div>
   </div>
-  <div class="pop-row">
-    <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy">Galaxy</button>
-    <button id="btnHeat" class="btn" title="Color neurons by tokens & duration">Heat</button>
-    <button id="btnErrors" class="btn" title="Highlight errors & slow bottlenecks">Errors</button>
-    <button id="btnSound" class="btn" title="Opt-in sound blips when neurons flash">Sound: Off</button>
-    <button id="btnZen" class="btn" title="Hide all UI for screenshots (H / Esc)">Zen</button>
-    <button id="btnMode" class="btn">Live</button>
-    <button id="btnTickerToggle" class="btn active">Thinking Bar</button>
-    <button id="btnExportPng" class="btn" title="Download 3D PNG snapshot">PNG</button>
-    <button id="btnExportJson" class="btn" title="Download graph JSON">JSON</button>
-    <button id="btnReset" class="btn">Reset</button>
-    <button id="btnTheme" class="btn">◐ Theme</button>
-  </div>
-  <div class="alltime-card">
-    <div class="pop-label" style="margin-bottom:2px"><span>All-Time Tokens</span><span id="allTimeConvs">0 chats</span></div>
-    <div id="allTimeTotal" class="alltime-total" title="Total tokens summed from local Antigravity transcripts">0</div>
-    <div class="alltime-sub">
-      <span>In <b id="allTimeIn">0</b></span>
-      <span>Cache <b id="allTimeCache">0</b></span>
-      <span>Out <b id="allTimeOut">0</b></span>
+
+  <!-- TAB 3: TOOLS & NOTES -->
+  <div id="tab-tools" class="tab-pane">
+    <div class="tool-grid">
+      <button id="btnOpenCompare" class="tool-card-btn">
+        <span class="t">⇄ Compare Chats</span>
+        <span class="d">Side-by-side thinking diff</span>
+      </button>
+      <button id="btnSummaryCard" class="tool-card-btn">
+        <span class="t">✦ Summary Card</span>
+        <span class="d">Shareable 1200×630 PNG</span>
+      </button>
+      <button id="btnExportPng" class="tool-card-btn">
+        <span class="t">⬇ 3D Snapshot</span>
+        <span class="d">Download clean PNG</span>
+      </button>
+      <button id="btnExportJson" class="tool-card-btn">
+        <span class="t">{} Graph JSON</span>
+        <span class="d">Export raw nodes &amp; stats</span>
+      </button>
     </div>
-    <svg id="tokChart" class="tok-chart" viewBox="0 0 220 36" preserveAspectRatio="none" aria-label="Daily token usage chart"></svg>
+    <div>
+      <div class="pop-label"><span>Pinned Step Notes</span><span id="notesCount">0</span></div>
+      <div id="notesList" class="notes-list"></div>
+    </div>
+    <div class="update-card">
+      <div class="pop-label" style="margin:0">
+        <span>Updates (GitHub)</span>
+        <span id="updateVerLabel">v2.1.0</span>
+      </div>
+      <div id="updateStatus" class="update-status">Checks plugin.json on GitHub (no user data sent).</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap">
+        <button id="btnCheckUpdate" class="btn" style="border:1px solid var(--border);padding:3px 8px">Check Now</button>
+        <button id="btnApplyUpdate" class="btn active" style="display:none;padding:3px 8px">Update Now</button>
+        <button id="btnAutoUpdate" class="btn active" style="border:1px solid var(--border);padding:3px 8px;margin-left:auto" title="Check GitHub for updates on open">Auto: On</button>
+      </div>
+    </div>
   </div>
-  <div class="pop-stats">
-    <span><b id="statNeurons">0</b> neurons</span>
-    <span><b id="statSynapses">0</b> synapses</span>
-    <span><b id="statTokens">0</b> chat tok</span>
+</div>
+
+<!-- Side-by-Side Thinking Diff Modal -->
+<div id="compareBackdrop" class="modal-backdrop">
+  <div class="compare-modal glass">
+    <div class="compare-head">
+      <span style="font-size:13px;font-weight:700">Thinking Diff · Side-by-Side Compare</span>
+      <button id="btnCloseCompare" class="btn icon">✕</button>
+    </div>
+    <div class="compare-pickers">
+      <select id="cmpSelectA" class="conv-select"></select>
+      <select id="cmpSelectB" class="conv-select"></select>
+    </div>
+    <div id="compareBody" class="compare-body"></div>
   </div>
 </div>
 
@@ -655,11 +1064,23 @@
   </div>
 </div>
 
-<!-- Compact Bottom Thinking Pill -->
-<div id="ticker" class="ticker glass" title="Click to inspect the latest thinking neuron">
-  <span class="ticker-orb"></span>
-  <span id="tickerText" class="ticker-text">Watching Gemini's reasoning stream…</span>
-  <button id="btnHideTicker" class="ticker-close" title="Hide thinking bar">✕</button>
+<!-- Compact Bottom Thinking Pill + Always-Visible Chain-of-Thought Scrubber -->
+<div class="bottom-dock">
+  <div id="ticker" class="ticker glass" title="Click to inspect the latest thinking neuron">
+    <span class="ticker-orb"></span>
+    <span id="tickerText" class="ticker-text">Watching Gemini's reasoning stream…</span>
+    <button id="btnHideTicker" class="ticker-close" title="Hide thinking bar">✕</button>
+  </div>
+  <div class="scrubber-dock glass" title="Scrub chain of thought to see which neurons fired right before any step">
+    <button id="btnPrevBm" class="btn" style="padding:2px 5px" title="Previous bookmark">‹</button>
+    <button id="btnReplay" class="btn" style="padding:2px 6px" title="Replay chain of thought">▶</button>
+    <div class="scrubber-track-wrap">
+      <div id="bmTrack" class="bm-track" title="Key moments: Prompts (cyan), Subagents (rose), Errors (red)"></div>
+      <input id="timeSlider" type="range" min="0" max="1" value="1" step="1" />
+    </div>
+    <button id="btnNextBm" class="btn" style="padding:2px 5px" title="Next bookmark">›</button>
+    <span id="timeMeta" class="scrubber-meta">0 / 0</span>
+  </div>
 </div>
 
 <!-- Slide-Over Inspector -->
@@ -1082,6 +1503,22 @@
     } catch (_err) {}
   }
 
+  function estimateCost(inTok, cacheTok, outTok) {
+    const r = state.costRates || { in: 1.25, cache: 0.30, out: 10.0 };
+    return ((inTok || 0) * r.in + (cacheTok || 0) * r.cache + (outTok || 0) * r.out) / 1e6;
+  }
+  function fmtCost(v) {
+    if (!v || v < 0.005) return '~$0.00';
+    if (v >= 100) return `~$${Math.round(v).toLocaleString()}`;
+    return `~$${v.toFixed(2)}`;
+  }
+  function noteKey(nodeId) {
+    return `${state.snapshot?.conversationId || 'demo'}:${nodeId}`;
+  }
+  function getNodeNote(nodeId) {
+    return (state.notes && state.notes[noteKey(nodeId)]) || '';
+  }
+
   // ---------- Saved Preferences (MCP server tool + localStorage fallback) ----------
   let prefsSaveTimer = null;
   function getPrefsPayload() {
@@ -1094,10 +1531,32 @@
       soundOn: Boolean(state.soundOn),
       autoOrbit: Boolean(state.autoOrbit),
       showTicker: Boolean(state.showTicker),
+      costRates: state.costRates,
+      notes: state.notes,
+      autoUpdateCheck: Boolean(state.autoUpdateCheck),
     };
   }
   function applyLoadedPrefs(p) {
     if (!p || typeof p !== 'object') return;
+    if (p.costRates && typeof p.costRates === 'object') {
+      state.costRates = {
+        in: Number(p.costRates.in ?? 1.25),
+        cache: Number(p.costRates.cache ?? 0.30),
+        out: Number(p.costRates.out ?? 10.0),
+      };
+      const ri = document.getElementById('rateIn'), rc = document.getElementById('rateCache'), ro = document.getElementById('rateOut');
+      if (ri) ri.value = String(state.costRates.in);
+      if (rc) rc.value = String(state.costRates.cache);
+      if (ro) ro.value = String(state.costRates.out);
+    }
+    if (p.notes && typeof p.notes === 'object') {
+      state.notes = { ...p.notes };
+    }
+    if (typeof p.autoUpdateCheck === 'boolean') {
+      state.autoUpdateCheck = p.autoUpdateCheck;
+      const aub = document.getElementById('btnAutoUpdate');
+      if (aub) { aub.textContent = p.autoUpdateCheck ? 'Auto: On' : 'Auto: Off'; aub.classList.toggle('active', p.autoUpdateCheck); }
+    }
     if (typeof p.customAccent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.customAccent)) state.customAccent = p.customAccent;
     if (typeof p.theme === 'string' && THEMES[p.theme]) applyTheme(p.theme, false);
     if (typeof p.pixelMode === 'boolean') {
@@ -1147,6 +1606,15 @@
     galaxyMode: false,
     heatmap: false,
     errorsOnly: false,
+    loopsOnly: false,
+    expandSubTrees: true,
+    collapsedSubs: new Set(),
+    regexRaw: '',
+    regexObj: null,
+    regexExclude: false,
+    costRates: { in: 1.25, cache: 0.30, out: 10.0 },
+    notes: {},
+    autoUpdateCheck: true,
     soundOn: false,
     customAccent: '',
     zenMode: false,
@@ -1248,7 +1716,7 @@
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '1.5.0' },
+          appInfo: { name: 'Neural Brain', version: '2.1.0' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -1260,7 +1728,10 @@
           this.startPolling();
           bridge.callTool('get_prefs', {}).then((r) => {
             if (r?.prefs) applyLoadedPrefs(r.prefs);
-          }).catch(() => {});
+            if (state.autoUpdateCheck) checkUpdate(false);
+          }).catch(() => {
+            if (state.autoUpdateCheck) checkUpdate(false);
+          });
           setTimeout(() => {
             if (!state.snapshot || state.snapshot.mode === 'demo') pollState();
           }, 220);
@@ -1464,14 +1935,15 @@
     // Send visible white-hot sparks straight into every neuron that just received info!
     for (const nid of flashedInbound) fireInboundSparks(nid);
 
-    // Recompute normalization bounds for Heatmap & collect Timeline Bookmarks
+    // Recompute normalization bounds for Heatmap & collect Timeline Bookmarks (including Pinned Notes!)
     let maxT = 1, maxD = 1;
     const bmMap = new Map();
     for (const n of state.nodesMap.values()) {
       if ((n.tokens?.out || 0) > maxT) maxT = n.tokens.out;
       if ((n.durationMs || 0) > maxD) maxD = n.durationMs;
       const si = Number(n.stepIndex ?? 0);
-      if (n.status === 'ERROR') bmMap.set(si, '#f43f5e');
+      if (getNodeNote(n.id)) bmMap.set(si, '#facc15');
+      else if (n.status === 'ERROR') bmMap.set(si, '#f43f5e');
       else if (n.type === 'subagent' && !bmMap.has(si)) bmMap.set(si, '#fb7185');
       else if (n.type === 'prompt' && !bmMap.has(si)) bmMap.set(si, '#7df9ff');
     }
@@ -1552,29 +2024,48 @@
     document.getElementById('statSynapses').textContent = String(snap.stats?.synapses || 0);
     document.getElementById('statTokens').textContent = fmtNum((snap.stats?.inputTokens || 0) + (snap.stats?.outputTokens || 0));
 
-    // All-time token totals across every local Antigravity transcript
+    // All-time token totals + estimated cost + model breakdown
     const at = snap.allTimeTokens;
     const elTopTok = document.getElementById('topAllTimeBtn');
+    const elBurn = document.getElementById('burnPill');
+    const rate = snap.stats?.burnRatePerMin || 0;
+    if (elBurn) {
+      if (rate > 0 && (isLive || isDemo)) {
+        const displayRate = isDemo && !rate ? 34000 : rate;
+        elBurn.textContent = `${fmtNum(displayRate)}/m`;
+        elBurn.className = 'burn-pill show' + (displayRate > 120000 || (snap.stats?.backtracks || 0) >= 2 ? ' hot' : (displayRate > 45000 ? ' warm' : ''));
+      } else {
+        elBurn.className = 'burn-pill';
+      }
+    }
+
     if (at && typeof at.total === 'number') {
       const exact = at.total.toLocaleString();
-      elTopTok.textContent = `${fmtNum(at.total)} tok`;
-      elTopTok.title = `All-time local tokens: ${exact} (${at.conversations || 0} chats)`;
+      const est = estimateCost(at.input, at.cache, at.output);
+      elTopTok.textContent = `${fmtNum(at.total)} · ${fmtCost(est)}`;
+      elTopTok.title = `All-time local tokens: ${exact} (${fmtCost(est)} est. across ${at.conversations || 0} chats)`;
       document.getElementById('allTimeTotal').textContent = exact;
-      document.getElementById('allTimeTotal').title = `All-time local tokens across ${at.conversations || 0} conversations (In + Cache + Out)`;
+      document.getElementById('allTimeCost').textContent = fmtCost(est);
       document.getElementById('allTimeIn').textContent = fmtNum(at.input || 0);
       document.getElementById('allTimeCache').textContent = fmtNum(at.cache || 0);
       document.getElementById('allTimeOut').textContent = fmtNum(at.output || 0);
       document.getElementById('allTimeConvs').textContent = `${at.conversations || 0} chat${at.conversations === 1 ? '' : 's'}`;
       renderTokenChart(at.daily || []);
+      renderModelBreakdown(at.byModel || []);
     } else {
-      elTopTok.textContent = isDemo ? 'demo' : '— tok';
+      const demoEst = estimateCost(snap.stats?.inputTokens, snap.stats?.cacheTokens, snap.stats?.outputTokens);
+      elTopTok.textContent = isDemo ? `demo · ${fmtCost(demoEst)}` : '— tok';
       document.getElementById('allTimeTotal').textContent = isDemo ? 'Demo mode' : '0';
-      document.getElementById('allTimeIn').textContent = '—';
-      document.getElementById('allTimeCache').textContent = '—';
-      document.getElementById('allTimeOut').textContent = '—';
+      document.getElementById('allTimeCost').textContent = fmtCost(demoEst);
+      document.getElementById('allTimeIn').textContent = isDemo ? fmtNum(snap.stats?.inputTokens || 0) : '—';
+      document.getElementById('allTimeCache').textContent = isDemo ? fmtNum(snap.stats?.cacheTokens || 0) : '—';
+      document.getElementById('allTimeOut').textContent = isDemo ? fmtNum(snap.stats?.outputTokens || 0) : '—';
       document.getElementById('allTimeConvs').textContent = isDemo ? 'preview' : '0 chats';
       renderTokenChart([]);
+      renderModelBreakdown(isDemo ? [{ model: 'Gemini Helium High', total: 96852 }] : []);
     }
+    renderTopTokenFiles(snap.stats?.topTokenFiles || []);
+    renderNotesList();
 
     if (snap.conversations) updateConversationsDropdown(snap.conversations, snap.conversationId);
 
@@ -1596,6 +2087,73 @@
       };
       elFilterGrid.appendChild(btn);
     }
+  }
+
+  function renderModelBreakdown(models) {
+    const sec = document.getElementById('modelSection');
+    const bar = document.getElementById('modelBar');
+    const leg = document.getElementById('modelLegend');
+    if (!sec || !bar || !leg) return;
+    if (!Array.isArray(models) || !models.length) {
+      sec.style.display = 'none';
+      return;
+    }
+    sec.style.display = 'block';
+    const sum = Math.max(1, models.reduce((a, m) => a + (m.total || 0), 0));
+    const palette = ['#c084fc', '#38bdf8', '#34d399', '#fb923c', '#fb7185', '#818cf8'];
+    bar.innerHTML = models.map((m, i) => {
+      const pct = Math.max(3, ((m.total || 0) / sum) * 100);
+      return `<div style="width:${pct.toFixed(1)}%;background:${palette[i % palette.length]}" title="${escapeHtml(m.model)}: ${(m.total || 0).toLocaleString()} tok"></div>`;
+    }).join('');
+    leg.innerHTML = models.map((m, i) => {
+      const pct = Math.round(((m.total || 0) / sum) * 100);
+      const c = palette[i % palette.length];
+      return `<div class="model-row"><span class="left"><span class="swatch" style="background:${c};color:${c}"></span><span>${escapeHtml(m.model)}</span></span><span>${fmtNum(m.total)} (${pct}%)</span></div>`;
+    }).join('');
+  }
+
+  function renderNotesList() {
+    const list = document.getElementById('notesList');
+    const cnt = document.getElementById('notesCount');
+    if (!list || !cnt) return;
+    const prefix = `${state.snapshot?.conversationId || 'demo'}:`;
+    const entries = Object.entries(state.notes || {}).filter(([k, v]) => k.startsWith(prefix) && v);
+    cnt.textContent = String(entries.length);
+    if (!entries.length) {
+      list.innerHTML = `<div style="font-size:10.5px;color:var(--text-mute)">No pinned notes yet. Click any neuron to pin a note.</div>`;
+      return;
+    }
+    list.innerHTML = entries.map(([k, txt]) => {
+      const nid = k.slice(prefix.length);
+      const node = state.nodesMap.get(nid);
+      const lbl = node ? node.label : nid;
+      return `<button class="note-item" data-jump-note="${escapeHtml(nid)}"><span class="nt">★ ${escapeHtml(lbl)}</span><span class="nb">${escapeHtml(txt)}</span></button>`;
+    }).join('');
+    list.querySelectorAll('[data-jump-note]').forEach((el) => {
+      el.addEventListener('click', () => {
+        popover.classList.remove('open');
+        selectNeuron(el.getAttribute('data-jump-note'));
+      });
+    });
+  }
+
+  function renderTopTokenFiles(files) {
+    const el = document.getElementById('burnList');
+    if (!el) return;
+    if (!Array.isArray(files) || !files.length) {
+      el.style.display = 'none';
+      el.innerHTML = '';
+      return;
+    }
+    el.style.display = 'flex';
+    const maxB = Math.max(1, ...files.map((f) => f.tokens || 0));
+    el.innerHTML = `<div class="pop-label" style="margin:0"><span>Top Attributed Files</span></div>` +
+      files.slice(0, 5).map((f) => {
+        const pct = Math.max(4, Math.round(((f.tokens || 0) / maxB) * 100));
+        const loopTag = f.backtrack ? ' <span style="color:#fbbf24">↺</span>' : '';
+        const fillCol = f.backtrack ? '#fbbf24' : 'var(--accent)';
+        return `<div class="burn-item"><div class="burn-row"><span>${escapeHtml(f.label)}${loopTag}</span><span>~${fmtNum(f.tokens || 0)}</span></div><div class="burn-bar"><div class="burn-fill" style="width:${pct}%;background:${fillCol}"></div></div></div>`;
+      }).join('');
   }
 
   function renderTokenChart(daily) {
@@ -1679,6 +2237,7 @@
     document.getElementById('inspTags').innerHTML = `
       <span class="pill-badge" style="color:${col};border-color:${col}55;background:${col}1f">${escapeHtml(meta.label)}</span>
       ${n.firing ? '<span class="pill-badge" style="color:var(--live);border-color:var(--live)">ACTIVE</span>' : ''}
+      ${n.backtrack ? '<span class="pill-badge" style="color:#fbbf24;border-color:#fbbf2466;background:#fbbf241a">LOOP / RETRY</span>' : ''}
       ${n.durationMs ? `<span class="pill-badge">${(n.durationMs / 1000).toFixed(1)}s</span>` : ''}
       <span class="pill-badge">Step ${n.stepIndex ?? 0}</span>
     `;
@@ -1712,7 +2271,9 @@
       if (outText) html += `<div class="code-box">${escapeHtml(outText)}</div>`;
     }
     if (n.type === 'file' || n.type === 'concept') {
-      html += `<div class="code-box">${escapeHtml(n.preview || '')}</div>`;
+      const extra = n.type === 'file' && n.tokensBurned ? `\nAttributed turn tokens: ~${n.tokensBurned.toLocaleString()} (split across files touched in each turn)` : '';
+      const loopNote = n.backtrack ? `\nHeads-up: edited/read repeatedly (${n.writeCount || 0} edits, ${n.readCount || 0} reads) — possible backtrack/loop.` : '';
+      html += `<div class="code-box">${escapeHtml((n.preview || '') + extra + loopNote)}</div>`;
     }
 
     const neighborIds = new Set();
@@ -1728,26 +2289,350 @@
       }).join('')}</div>`;
     }
 
+    // Subagent tree expand/collapse control
+    if (n.type === 'subagent' && n.subagentChildCount) {
+      const isCollapsed = state.collapsedSubs.has(n.id) || !state.expandSubTrees;
+      html += `<div><button id="btnSubToggle" class="btn" style="border:1px solid var(--border);width:100%;justify-content:center">${isCollapsed ? '▸ Expand' : '▾ Collapse'} Subagent Tree (${n.subagentChildCount} steps)</button></div>`;
+    }
+
+    // Pin a session note directly onto this neuron
+    const existingNote = getNodeNote(n.id);
+    html += `<div>
+      <div class="pop-label" style="margin-bottom:3px"><span>Pinned Note</span>${existingNote ? '<span style="color:#facc15">★ Pinned</span>' : ''}</div>
+      <div class="note-editor">
+        <input id="noteInput" type="text" placeholder="e.g. hallucinated API here…" value="${escapeHtml(existingNote)}" />
+        <button id="btnSaveNote" class="btn active" style="padding:4px 8px">Pin</button>
+        ${existingNote ? '<button id="btnDelNote" class="btn" style="padding:4px 6px" title="Remove note">✕</button>' : ''}
+      </div>
+    </div>`;
+
     const bodyEl = document.getElementById('inspBody');
     bodyEl.innerHTML = html;
     bodyEl.querySelectorAll('[data-nid]').forEach((el) => {
       el.addEventListener('click', () => selectNeuron(el.getAttribute('data-nid')));
     });
+    const subBtn = document.getElementById('btnSubToggle');
+    if (subBtn) {
+      subBtn.onclick = () => {
+        if (state.collapsedSubs.has(n.id)) state.collapsedSubs.delete(n.id);
+        else state.collapsedSubs.add(n.id);
+        renderInspector(n, detail);
+      };
+    }
+    const saveBtn = document.getElementById('btnSaveNote');
+    const noteInp = document.getElementById('noteInput');
+    if (saveBtn && noteInp) {
+      const doPin = () => {
+        const val = noteInp.value.trim();
+        if (val) state.notes[noteKey(n.id)] = val;
+        else delete state.notes[noteKey(n.id)];
+        persistPrefs();
+        renderNotesList();
+        renderInspector(n, detail);
+      };
+      saveBtn.onclick = doPin;
+      noteInp.onkeydown = (ev) => { if (ev.key === 'Enter') doPin(); };
+    }
+    const delBtn = document.getElementById('btnDelNote');
+    if (delBtn) {
+      delBtn.onclick = () => {
+        delete state.notes[noteKey(n.id)];
+        persistPrefs();
+        renderNotesList();
+        renderInspector(n, detail);
+      };
+    }
   }
 
   // ---------- Controls ----------
   const popover = document.getElementById('popover');
+  function switchPopTab(name) {
+    document.querySelectorAll('.pop-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+    document.querySelectorAll('.tab-pane').forEach((p) => p.classList.toggle('active', p.id === `tab-${name}`));
+  }
+  document.querySelectorAll('.pop-tab').forEach((b) => {
+    b.onclick = () => switchPopTab(b.dataset.tab);
+  });
   document.getElementById('btnMenu').onclick = (e) => {
     e.stopPropagation();
     popover.classList.toggle('open');
   };
   document.getElementById('topAllTimeBtn').onclick = (e) => {
     e.stopPropagation();
+    switchPopTab('stats');
     popover.classList.add('open');
   };
   document.addEventListener('click', (e) => {
     if (!popover.contains(e.target) && e.target.id !== 'btnMenu' && e.target.id !== 'topAllTimeBtn') popover.classList.remove('open');
   });
+
+  // Editable $/1M cost rates
+  document.getElementById('btnToggleRates').onclick = () => {
+    document.getElementById('ratesGrid').classList.toggle('open');
+  };
+  ['rateIn', 'rateCache', 'rateOut'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.oninput = () => {
+      state.costRates = {
+        in: Math.max(0, Number(document.getElementById('rateIn').value) || 0),
+        cache: Math.max(0, Number(document.getElementById('rateCache').value) || 0),
+        out: Math.max(0, Number(document.getElementById('rateOut').value) || 0),
+      };
+      if (state.snapshot) updateHUD(state.snapshot);
+      persistPrefs();
+    };
+  });
+
+  // Path / Regex Filter
+  const regexInp = document.getElementById('regexInput');
+  regexInp.oninput = () => {
+    const raw = regexInp.value.trim();
+    state.regexRaw = raw;
+    state.regexExclude = raw.startsWith('!');
+    const pat = state.regexExclude ? raw.slice(1) : raw;
+    if (!pat) {
+      state.regexObj = null;
+      regexInp.classList.remove('regex-err');
+      return;
+    }
+    try {
+      state.regexObj = new RegExp(pat, 'i');
+      regexInp.classList.remove('regex-err');
+    } catch (_err) {
+      state.regexObj = null;
+      regexInp.classList.add('regex-err');
+    }
+  };
+
+  // Subagent Tree global toggle
+  document.getElementById('btnSubTrees').onclick = (e) => {
+    state.expandSubTrees = !state.expandSubTrees;
+    if (state.expandSubTrees) state.collapsedSubs.clear();
+    e.currentTarget.classList.toggle('active', state.expandSubTrees);
+  };
+
+  // Prompt-to-Outcome Shareable Summary Card (1200x630 PNG)
+  document.getElementById('btnSummaryCard').onclick = () => {
+    const snap = state.snapshot;
+    if (!snap) return;
+    const W = 1200, H = 630;
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    const th = currentTheme();
+    const acc = state.customAccent || th.swatch;
+    // Background
+    g.fillStyle = th.vars['--bg'] || '#050814';
+    g.fillRect(0, 0, W, H);
+    const rg = g.createRadialGradient(840, 315, 20, 840, 315, 420);
+    rg.addColorStop(0, acc + '2a');
+    rg.addColorStop(1, 'transparent');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, W, H);
+    // Draw live 3D brain on right side
+    g.save();
+    g.beginPath();
+    g.roundRect(540, 38, 620, 554, 24);
+    g.clip();
+    g.fillStyle = th.isDark ? 'rgba(10,15,34,0.65)' : 'rgba(255,255,255,0.75)';
+    g.fillRect(540, 38, 620, 554);
+    const scale = Math.min(620 / canvas.width, 554 / canvas.height);
+    const dw = canvas.width * scale, dh = canvas.height * scale;
+    g.drawImage(canvas, 540 + (620 - dw) / 2, 38 + (554 - dh) / 2, dw, dh);
+    g.restore();
+    g.strokeStyle = acc + '55';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.roundRect(540, 38, 620, 554, 24);
+    g.stroke();
+    // Left stats column
+    const textCol = th.isDark ? '#eef2ff' : '#0f172a';
+    const dimCol = th.isDark ? '#9aa7c7' : '#475569';
+    const fontFam = '-apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif';
+    g.fillStyle = acc;
+    g.font = `700 15px ${fontFam}`;
+    g.fillText('NEURAL BRAIN · 3D REASONING SUMMARY', 48, 78);
+    g.fillStyle = textCol;
+    g.font = `800 34px ${fontFam}`;
+    const titleStr = (snap.title || 'Gemini Session').slice(0, 34);
+    g.fillText(titleStr, 48, 128);
+    g.fillStyle = dimCol;
+    g.font = `500 16px ${fontFam}`;
+    const s = snap.stats || {};
+    const durStr = s.durationSec ? `${Math.floor(s.durationSec / 60)}m ${s.durationSec % 60}s` : 'live';
+    g.fillText(`${s.model || 'Gemini'}  ·  ${durStr}`, 48, 162);
+
+    const chatTok = (s.inputTokens || 0) + (s.cacheTokens || 0) + (s.outputTokens || 0);
+    const est = fmtCost(estimateCost(s.inputTokens, s.cacheTokens, s.outputTokens));
+    const errs = Array.from(state.nodesMap.values()).filter((n) => n.status === 'ERROR').length;
+    const cards = [
+      ['NEURONS', String(s.neurons || 0)],
+      ['THOUGHTS', String(s.thoughts || 0)],
+      ['TOOL CALLS', String(s.tools || 0)],
+      ['ERRORS / LOOPS', `${errs} / ${s.backtracks || 0}`],
+      ['CHAT TOKENS', fmtNum(chatTok)],
+      ['EST. COST', est],
+    ];
+    cards.forEach(([k, v], i) => {
+      const col = i % 2, row = Math.floor(i / 2);
+      const bx = 48 + col * 232, by = 204 + row * 108;
+      g.fillStyle = th.isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)';
+      g.strokeStyle = th.isDark ? 'rgba(148,163,255,0.18)' : 'rgba(71,85,135,0.18)';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.roundRect(bx, by, 214, 90, 14); g.fill(); g.stroke();
+      g.fillStyle = dimCol; g.font = `700 12px ${fontFam}`; g.fillText(k, bx + 18, by + 30);
+      g.fillStyle = i === 5 ? '#34d399' : textCol;
+      g.font = `800 30px ${fontFam}`; g.fillText(v, bx + 18, by + 70);
+    });
+    g.fillStyle = dimCol;
+    g.font = `500 13px ${fontFam}`;
+    g.fillText('github.com/Y0usifl9/Neural-Brain  ·  100% local Antigravity MCP App', 48, 578);
+
+    const a = document.createElement('a');
+    a.download = `neural-brain-card-${Date.now()}.png`;
+    a.href = c.toDataURL('image/png');
+    a.click();
+  };
+
+  // Side-by-Side Thinking Diff Compare Modal
+  const cmpBackdrop = document.getElementById('compareBackdrop');
+  const cmpSelA = document.getElementById('cmpSelectA');
+  const cmpSelB = document.getElementById('cmpSelectB');
+  const cmpBody = document.getElementById('compareBody');
+
+  async function runCompare() {
+    if (!state.hostHasTools || !state.conversations.length) {
+      // Demo comparison preview
+      renderCompareResult({
+        a: { title: 'First Attempt (looped)', model: 'Gemini Helium High', thoughts: 6, tools: 14, errors: 2, backtracks: 2, durationSec: 94, inputTokens: 82000, cacheTokens: 120000, outputTokens: 5400, files: ['auth.ts', 'api.ts', 'test.ts'], thoughtSnippets: [{ label: 'Thought #1', preview: 'Trying quick token patch in auth.ts…' }, { label: 'Thought #4', preview: 'Test failed; re-editing auth.ts with new refresh logic.' }] },
+        b: { title: 'Clean Fix', model: 'Gemini Neon High', thoughts: 3, tools: 5, errors: 0, backtracks: 0, durationSec: 28, inputTokens: 29000, cacheTokens: 48000, outputTokens: 2100, files: ['auth.ts', 'test.ts'], thoughtSnippets: [{ label: 'Thought #1', preview: 'Inspecting token expiry directly before editing.' }, { label: 'Thought #2', preview: 'Applied minimal fix and verified unit tests pass.' }] },
+        sharedFiles: ['auth.ts', 'test.ts'], onlyA: ['api.ts'], onlyB: [],
+      });
+      return;
+    }
+    cmpBody.innerHTML = '<div style="font-size:11px;color:var(--text-mute)">Comparing conversations…</div>';
+    try {
+      const res = await bridge.callTool('compare_conversations', { id_a: cmpSelA.value, id_b: cmpSelB.value });
+      if (res && !res.error) renderCompareResult(res);
+      else cmpBody.innerHTML = `<div style="font-size:11px;color:#fb7185">${escapeHtml(res?.error || 'Could not compare')}</div>`;
+    } catch (err) {
+      cmpBody.innerHTML = `<div style="font-size:11px;color:#fb7185">${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderCompareResult(d) {
+    const colHtml = (s, tag) => {
+      const tot = (s.inputTokens || 0) + (s.cacheTokens || 0) + (s.outputTokens || 0);
+      const cost = fmtCost(estimateCost(s.inputTokens, s.cacheTokens, s.outputTokens));
+      return `<div class="compare-col">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+          <strong style="font-size:12px">${escapeHtml(tag)}: ${escapeHtml(s.title)}</strong>
+          <span class="pill-badge">${escapeHtml(s.model)}</span>
+        </div>
+        <div class="compare-stat-grid">
+          <div class="tok-card"><div class="k">Tokens</div><div class="v">${fmtNum(tot)}</div></div>
+          <div class="tok-card"><div class="k">Est. Cost</div><div class="v" style="color:#34d399">${cost}</div></div>
+          <div class="tok-card"><div class="k">Err / Loop</div><div class="v" style="color:${s.errors || s.backtracks ? '#fbbf24' : 'var(--text)'}">${s.errors} / ${s.backtracks}</div></div>
+        </div>
+        <div style="font-size:10px;color:var(--text-mute)">${s.thoughts} thoughts · ${s.tools} tools · ${s.durationSec || 0}s</div>
+        ${(s.thoughtSnippets || []).slice(0, 4).map((t) => `<div class="snip"><b>${escapeHtml(t.label)}:</b> ${escapeHtml(t.preview)}</div>`).join('')}
+      </div>`;
+    };
+    const shared = (d.sharedFiles || []).map((f) => `<span class="pill-badge" style="color:#34d399;border-color:#34d39955">${escapeHtml(f)}</span>`).join(' ');
+    cmpBody.innerHTML = `
+      <div class="compare-cols">${colHtml(d.a, 'A')}${colHtml(d.b, 'B')}</div>
+      <div style="font-size:10.5px;color:var(--text-dim)">
+        <b>Shared files (${(d.sharedFiles || []).length}):</b> ${shared || '<span style="color:var(--text-mute)">None</span>'}
+      </div>
+    `;
+  }
+
+  // ---------- GitHub Auto-Update Checker & Applier ----------
+  async function checkUpdate(force = false) {
+    if (!state.hostHasTools) return;
+    const statusEl = document.getElementById('updateStatus');
+    const verEl = document.getElementById('updateVerLabel');
+    const pillEl = document.getElementById('updatePill');
+    const applyBtn = document.getElementById('btnApplyUpdate');
+    if (force && statusEl) statusEl.textContent = 'Checking GitHub…';
+    try {
+      const res = await bridge.callTool('check_update', { force });
+      if (!res) return;
+      if (verEl) verEl.textContent = `v${res.currentVersion}`;
+      if (res.error) {
+        if (force && statusEl) statusEl.textContent = `Could not reach GitHub: ${res.error}`;
+        return;
+      }
+      if (res.updateAvailable) {
+        if (pillEl) {
+          pillEl.textContent = `↑ v${res.latestVersion}`;
+          pillEl.classList.add('show');
+        }
+        if (statusEl) {
+          statusEl.innerHTML = res.isGitRepo
+            ? `New version <b style="color:#38bdf8">v${escapeHtml(res.latestVersion)}</b> available (run <code>git pull</code> in your repo).`
+            : `New version <b style="color:#38bdf8">v${escapeHtml(res.latestVersion)}</b> available!`;
+        }
+        if (applyBtn) applyBtn.style.display = res.isGitRepo ? 'none' : 'inline-flex';
+      } else {
+        if (pillEl) pillEl.classList.remove('show');
+        if (applyBtn) applyBtn.style.display = 'none';
+        if (statusEl) statusEl.textContent = `Up to date (v${res.currentVersion}).`;
+      }
+    } catch (_err) {
+      if (force && statusEl) statusEl.textContent = 'Update check failed.';
+    }
+  }
+
+  document.getElementById('updatePill').onclick = (e) => {
+    e.stopPropagation();
+    switchPopTab('tools');
+    popover.classList.add('open');
+  };
+  document.getElementById('btnCheckUpdate').onclick = () => checkUpdate(true);
+  document.getElementById('btnAutoUpdate').onclick = (e) => {
+    state.autoUpdateCheck = !state.autoUpdateCheck;
+    e.currentTarget.textContent = state.autoUpdateCheck ? 'Auto: On' : 'Auto: Off';
+    e.currentTarget.classList.toggle('active', state.autoUpdateCheck);
+    persistPrefs();
+  };
+  document.getElementById('btnApplyUpdate').onclick = async () => {
+    const statusEl = document.getElementById('updateStatus');
+    const applyBtn = document.getElementById('btnApplyUpdate');
+    if (statusEl) statusEl.textContent = 'Downloading & installing update…';
+    if (applyBtn) applyBtn.disabled = true;
+    try {
+      const res = await bridge.callTool('apply_update', {});
+      if (res?.ok) {
+        if (statusEl) statusEl.innerHTML = `<b style="color:#34d399">Updated to v${escapeHtml(res.updatedTo)}!</b> Restart Antigravity to load it.`;
+        document.getElementById('updatePill')?.classList.remove('show');
+        if (applyBtn) applyBtn.style.display = 'none';
+      } else if (statusEl) {
+        statusEl.textContent = res?.error || 'Update failed.';
+      }
+    } catch (err) {
+      if (statusEl) statusEl.textContent = `Update failed: ${err.message || err}`;
+    } finally {
+      if (applyBtn) applyBtn.disabled = false;
+    }
+  };
+
+  document.getElementById('btnOpenCompare').onclick = () => {
+    popover.classList.remove('open');
+    const opts = state.conversations.length
+      ? state.conversations.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title || c.id.slice(0, 8))}</option>`).join('')
+      : '<option value="demo-a">Demo A (First Attempt)</option><option value="demo-b">Demo B (Clean Fix)</option>';
+    cmpSelA.innerHTML = opts;
+    cmpSelB.innerHTML = opts;
+    if (cmpSelB.options.length > 1) cmpSelB.selectedIndex = 1;
+    cmpBackdrop.classList.add('open');
+    runCompare();
+  };
+  cmpSelA.onchange = runCompare;
+  cmpSelB.onchange = runCompare;
+  document.getElementById('btnCloseCompare').onclick = () => cmpBackdrop.classList.remove('open');
+  cmpBackdrop.onclick = (e) => { if (e.target === cmpBackdrop) cmpBackdrop.classList.remove('open'); };
 
   document.getElementById('btnPixel').onclick = (e) => {
     state.pixelMode = !state.pixelMode;
@@ -1801,6 +2686,10 @@
   document.getElementById('btnErrors').onclick = (e) => {
     state.errorsOnly = !state.errorsOnly;
     e.currentTarget.classList.toggle('active', state.errorsOnly);
+  };
+  document.getElementById('btnLoops').onclick = (e) => {
+    state.loopsOnly = !state.loopsOnly;
+    e.currentTarget.classList.toggle('active', state.loopsOnly);
   };
   document.getElementById('btnSound').onclick = (e) => {
     state.soundOn = !state.soundOn;
@@ -2342,12 +3231,50 @@
         }
       }
     }
+    const loopSet = new Set();
+    if (state.loopsOnly) {
+      for (const n of state.nodesMap.values()) {
+        if (n.backtrack) {
+          loopSet.add(n.id);
+          for (const e of state.edgesList) {
+            if (e.target === n.id) loopSet.add(e.source);
+            else if (e.source === n.id) loopSet.add(e.target);
+          }
+        }
+      }
+    }
+    // Focus Trail when scrubbing backward: spotlight the active step & immediate prior step
+    const scrubbing = state.maxVisibleStep !== Infinity;
+    const prevMilestone = scrubbing && state.replayCursor > 0 ? state.stepList[state.replayCursor - 1] : state.maxVisibleStep;
+    const trailSet = new Set();
+    if (scrubbing) {
+      for (const n of state.nodesMap.values()) {
+        const si = Number(n.stepIndex ?? 0);
+        if (si === state.maxVisibleStep || si === prevMilestone) {
+          trailSet.add(n.id);
+          for (const e of state.edgesList) {
+            if (e.source === n.id) {
+              const dst = state.nodesMap.get(e.target);
+              if (dst && Number(dst.stepIndex ?? 0) <= state.maxVisibleStep) trailSet.add(e.target);
+            }
+          }
+        }
+      }
+    }
     for (const n of state.nodesMap.values()) {
-      const stepOk = (n.stepIndex ?? 0) <= state.maxVisibleStep;
+      const subHidden = Boolean(n.parentSubagent && (!state.expandSubTrees || state.collapsedSubs.has(n.parentSubagent)));
+      const stepOk = (n.stepIndex ?? 0) <= state.maxVisibleStep && !subHidden;
       const filterOk = state.activeFilter === 'all' || n.type === state.activeFilter;
       n.visible = stepOk;
       n.dimmed = !filterOk || (focusId && !egoSet.has(n.id));
       if (state.errorsOnly && !bottleneckSet.has(n.id)) n.dimmed = true;
+      if (state.loopsOnly && !loopSet.has(n.id)) n.dimmed = true;
+      if (scrubbing && !trailSet.has(n.id)) n.dimmed = true;
+      if (state.regexObj) {
+        const hay = `${n.label || ''} ${n.preview || ''} ${n.toolName || ''}`;
+        const hit = state.regexObj.test(hay);
+        if (state.regexExclude ? hit : !hit) n.dimmed = true;
+      }
       n.searchMatch = Boolean(q && ((n.label || '').toLowerCase().includes(q) || (n.preview || '').toLowerCase().includes(q)));
       if (q && !n.searchMatch) n.dimmed = true;
 
@@ -2604,10 +3531,10 @@
           ctx.fill();
         }
 
-        // Crisp selection / search ring
-        if (isSelected || isHover || n.searchMatch) {
-          ctx.strokeStyle = n.searchMatch ? '#facc15' : (isDark ? '#ffffff' : '#0f172a');
-          ctx.lineWidth = isSelected || n.searchMatch ? 1.5 : 1.1;
+        // Crisp selection / search / backtrack-loop warning ring
+        if (isSelected || isHover || n.searchMatch || n.backtrack) {
+          ctx.strokeStyle = n.searchMatch ? '#facc15' : (n.backtrack && !isSelected && !isHover ? '#fbbf24' : (isDark ? '#ffffff' : '#0f172a'));
+          ctx.lineWidth = isSelected || n.searchMatch ? 1.5 : 1.15;
           ctx.setLineDash(isSelected ? [] : [3, 3]);
           ctx.beginPath();
           ctx.arc(n.sx, n.sy, n.sr + 5.5, 0, Math.PI * 2);
@@ -2718,6 +3645,21 @@
           ctx.arc(n.sx, n.sy, Math.max(1.5, n.sr * 0.3), 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.restore();
+      }
+
+      // Golden pin marker above neurons with a pinned session note
+      if (getNodeNote(n.id)) {
+        ctx.save();
+        const py = n.sy - n.sr - 7;
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.moveTo(n.sx, py - 4);
+        ctx.lineTo(n.sx + 3.5, py);
+        ctx.lineTo(n.sx, py + 4);
+        ctx.lineTo(n.sx - 3.5, py);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
 
