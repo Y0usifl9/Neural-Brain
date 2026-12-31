@@ -2014,7 +2014,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "3.0.0",
+                        "version": "3.0.1",
                     },
                 },
             }

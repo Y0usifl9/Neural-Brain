@@ -1,7 +1,7 @@
 {
   "name": "neural-brain",
   "displayName": "Neural Brain",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Interactive 3D synaptic visualizer that maps Gemini's live reasoning stream, tool calls, subagent trees, touched files, backtrack loops, estimated cost, and all-time local token usage inside Antigravity.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

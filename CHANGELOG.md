@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.0.1
+- **Responsive window resizing**: Added `ResizeObserver` for instant split-pane canvas updates, multi-step narrow/short breakpoints (down to `200px`), bottom-sheet Inspector on narrow panes (`≤ 760px`), auto-centering camera offset when the Inspector opens, and fluid popover/modal widths.
+
 ## 3.0.0
 - **Cleaner, calmer minimal UI**: Streamlined top bar (`Pixel · Names · ⌘K · ⋯`), hides `cache` pill unless actively running, and turns **Clean Mode (`C`)** on by default to filter out meta noise (`update_steps`, `update_focus`).
 - **Command Palette (`Cmd/Ctrl + K`)**: Jump instantly to any neuron, file, conversation, theme, export, or action.
