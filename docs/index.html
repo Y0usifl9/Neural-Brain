@@ -4,9 +4,9 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Neural Brain — 3D Reasoning Visualizer for Antigravity</title>
-<meta name="description" content="Neural Brain is an interactive 3D synaptic visualizer that maps Gemini's live thinking stream, tool calls, files, concepts, and all-time local token usage inside Google Antigravity." />
+<meta name="description" content="Neural Brain turns Antigravity's local transcript logs into a live 3D map (or flat 2D tree) so you can watch Gemini think, call tools, edit files, and track tokens." />
 <meta property="og:title" content="Neural Brain — 3D Reasoning Visualizer for Antigravity" />
-<meta property="og:description" content="Watch Gemini's live thinking stream, tool calls, touched files, concepts, and all-time local token usage as an interactive 3D brain—in crisp vector or retro pixel mode." />
+<meta property="og:description" content="Watch Gemini think, call tools, edit files, and track tokens in a live 3D map, flat 2D tree, or retro pixel mode." />
 <meta property="og:url" content="https://y0usifl9.github.io/Neural-Brain/" />
 <meta property="og:type" content="website" />
 <meta property="og:image" content="https://y0usifl9.github.io/Neural-Brain/favicon-192.png" />
@@ -220,20 +220,43 @@
     gap: 10px;
     margin-top: 8px;
   }
+  .anat-subhead {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-mute);
+    margin: 22px 0 8px;
+  }
+  .anat-subhead:first-of-type { margin-top: 6px; }
   .anat-item {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 12px 10px;
+    padding: 13px 11px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
     gap: 6px;
   }
-  .anat-item svg { width: 30px; height: 30px; }
-  .anat-name { font-size: 12px; font-weight: 700; }
-  .anat-desc { font-size: 11px; color: var(--text-mute); line-height: 1.25; }
+  .anat-item svg { width: 34px; height: 34px; }
+  .anat-name { font-size: 12.5px; font-weight: 700; }
+  .anat-desc { font-size: 11px; color: var(--text-dim); line-height: 1.32; }
+  .anat-shape-tag {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    color: var(--text-mute);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 7px;
+  }
+  .install-row-note {
+    font-size: 12px;
+    color: var(--text-dim);
+    margin: 5px 0 0;
+    line-height: 1.4;
+  }
 
   /* SECTIONS */
   section { padding: 44px 0; }
@@ -323,7 +346,7 @@
       <span>Neural Brain</span>
     </a>
     <nav class="nav-links">
-      <a href="#anatomy">Neurons</a>
+      <a href="#anatomy">Shapes</a>
       <a href="#features">Features</a>
       <a href="#shortcuts">Shortcuts</a>
       <a href="#install">Install</a>
@@ -336,17 +359,17 @@
   <!-- HERO -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v3.0</div>
-      <h1>Watch Gemini <span class="accent-text">think in 3D.</span></h1>
+      <div class="eyebrow"><span class="dot"></span>Antigravity Plugin · v3.0.1</div>
+      <h1>See how Gemini <span class="accent-text">works in 3D.</span></h1>
       <p class="lead">
-        A zero-dependency Antigravity extension that maps Gemini's live reasoning stream, tool calls, subagent trees, backtrack loops, cache hit %, estimated cost, and all-time local tokens—in crisp vector geometry or retro pixel mode.
+        A small, local Antigravity plugin that turns your chat logs into an interactive map. Follow every prompt, thought, tool call, subagent, and file edit in real time, and see how many tokens you've burned without digging through JSON.
       </p>
       <div class="cta-row">
-        <a class="btn primary" href="#install">Install Plugin</a>
-        <a class="btn" href="https://github.com/Y0usifl9/Neural-Brain" target="_blank" rel="noopener">Source on GitHub</a>
+        <a class="btn primary" href="#install">Install it</a>
+        <a class="btn" href="https://github.com/Y0usifl9/Neural-Brain" target="_blank" rel="noopener">View on GitHub</a>
       </div>
       <div class="meta-line">
-        <span>0 dependencies</span>
+        <span>Pure Python stdlib</span>
         <span>·</span>
         <span>3D + 2D Tree</span>
         <span>·</span>
@@ -359,30 +382,33 @@
     <div id="previewCard" class="preview-card" aria-label="Interactive 3D neural map preview">
       <canvas id="brainCanvas"></canvas>
       <div class="pv-top">
-        <span class="pv-chip"><span class="dot"></span>Live 3D Preview <span class="pv-tok">1.8M tok</span></span>
+        <span class="pv-chip"><span class="dot"></span>Live demo <span class="pv-tok">1.8M tok</span></span>
         <div class="pv-controls">
+          <button id="pvTree" class="pv-btn" title="Switch between 3D orbit and flat 2D tree">2D Tree</button>
           <button id="pvPixel" class="pv-btn" title="Switch to retro pixelated mode">Pixel: Off</button>
-          <button id="pvNames" class="pv-btn" title="Show or hide neuron names">Names: Off</button>
-          <button id="pvPulse" class="pv-btn" title="Trigger a synaptic flash wave">Flash ⚡</button>
+          <button id="pvNames" class="pv-btn" title="Show or hide node names">Names: Off</button>
+          <button id="pvPulse" class="pv-btn" title="Send a pulse through the graph">Pulse ⚡</button>
         </div>
       </div>
       <div class="pv-bottom">
         <div id="pvInspector" class="pv-inspector">
-          <span><strong>Click any neuron</strong> to inspect it, or press <strong>Pixel</strong> to go 8-bit.</span>
+          <span><strong>Click any node</strong> to inspect it. Try <strong>2D Tree</strong> or <strong>Pixel</strong> above.</span>
           <span class="pv-tok">demo</span>
         </div>
         <div class="pv-row">
-          <div id="themeBar" class="theme-bar" title="Preview all 5 themes"></div>
-          <span class="pv-hint">drag orbit · scroll zoom</span>
+          <div id="themeBar" class="theme-bar" title="Try all 6 themes"></div>
+          <span id="pvHint" class="pv-hint">drag to orbit · scroll to zoom</span>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- NEURON ANATOMY -->
+  <!-- SHAPE GUIDE -->
   <section id="anatomy" style="padding-top:16px">
-    <h2 class="sec-title">Every shape means something</h2>
-    <p class="sec-sub">No blurry neon orbs. Each neuron type uses crisp, distinct geometry—and its own hand-crafted sprite in Pixel Mode.</p>
+    <h2 class="sec-title">What every shape means</h2>
+    <p class="sec-sub">You can tell what's happening at a glance without turning labels on. Every node, pulse, and ring has a job.</p>
+
+    <div class="anat-subhead">Core nodes</div>
     <div class="anatomy">
       <div class="anat-item">
         <svg viewBox="0 0 36 36" fill="none">
@@ -390,7 +416,8 @@
           <polygon points="18,12 23,15 23,21 18,24 13,21 13,15" fill="#7df9ff"/>
         </svg>
         <div class="anat-name">Prompt</div>
-        <div class="anat-desc">Your user message</div>
+        <span class="anat-shape-tag">hexagon</span>
+        <div class="anat-desc">A message you sent. In Pixel Mode it draws as a chunky star.</div>
       </div>
       <div class="anat-item">
         <svg viewBox="0 0 36 36" fill="none">
@@ -401,7 +428,8 @@
           <circle cx="18" cy="18" r="3" fill="#e879f9"/>
         </svg>
         <div class="anat-name">Thought</div>
-        <div class="anat-desc">Reasoning + dendrites</div>
+        <span class="anat-shape-tag">branched circle</span>
+        <div class="anat-desc">One Gemini reasoning step. The little branches sway while it's thinking.</div>
       </div>
       <div class="anat-item">
         <svg viewBox="0 0 36 36" fill="none">
@@ -409,7 +437,8 @@
           <rect x="14.5" y="14.5" width="7" height="7" fill="#38bdf8"/>
         </svg>
         <div class="anat-name">Tool Call</div>
-        <div class="anat-desc">Read, edit, exec, search</div>
+        <span class="anat-shape-tag">rounded square</span>
+        <div class="anat-desc">A single tool run like reading a file, editing code, searching, or running a command.</div>
       </div>
       <div class="anat-item">
         <svg viewBox="0 0 36 36" fill="none">
@@ -417,7 +446,8 @@
           <circle cx="18" cy="18" r="2.8" fill="#34d399"/>
         </svg>
         <div class="anat-name">File Hub</div>
-        <div class="anat-desc">Shared file references</div>
+        <span class="anat-shape-tag">diamond</span>
+        <div class="anat-desc">A file touched during the chat. Click it to jump straight to that file in Antigravity.</div>
       </div>
       <div class="anat-item">
         <svg viewBox="0 0 36 36" fill="none">
@@ -425,7 +455,8 @@
           <circle cx="18" cy="18" r="3.2" fill="#818cf8"/>
         </svg>
         <div class="anat-name">Concept</div>
-        <div class="anat-desc">Linked ideas &amp; symbols</div>
+        <span class="anat-shape-tag">ring + dot</span>
+        <div class="anat-desc">A keyword, library, or idea that keeps coming up across multiple steps.</div>
       </div>
       <div class="anat-item">
         <svg viewBox="0 0 36 36" fill="none">
@@ -433,7 +464,72 @@
           <circle cx="18" cy="6" r="2.2" fill="#fb7185"/><circle cx="28" cy="24" r="2.2" fill="#fb7185"/><circle cx="8" cy="24" r="2.2" fill="#fb7185"/>
         </svg>
         <div class="anat-name">Subagent</div>
-        <div class="anat-desc">Delegated worker</div>
+        <span class="anat-shape-tag">orbiting cluster</span>
+        <div class="anat-desc">A helper agent Gemini spawned for a side task. Expand it to see its own steps.</div>
+      </div>
+    </div>
+
+    <div class="anat-subhead">Rings, pulses &amp; markers</div>
+    <div class="anatomy">
+      <div class="anat-item">
+        <svg viewBox="0 0 36 36" fill="none">
+          <line x1="6" y1="26" x2="30" y2="10" stroke="rgba(148,163,255,0.32)" stroke-width="1.5"/>
+          <line x1="14" y1="21" x2="25" y2="13.5" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="26" cy="12.8" r="2.8" fill="#ffffff"/>
+        </svg>
+        <div class="anat-name">Active Pulse</div>
+        <span class="anat-shape-tag">moving spark</span>
+        <div class="anat-desc">Travels along a link only when Gemini is actively running, replaying, or hovered.</div>
+      </div>
+      <div class="anat-item">
+        <svg viewBox="0 0 36 36" fill="none">
+          <circle cx="18" cy="18" r="13" stroke="#e879f9" stroke-width="1.4" opacity="0.45"/>
+          <circle cx="18" cy="18" r="9" stroke="#e879f9" stroke-width="1.8" opacity="0.8"/>
+          <circle cx="18" cy="18" r="4" fill="#e879f9"/>
+        </svg>
+        <div class="anat-name">Flash Ring</div>
+        <span class="anat-shape-tag">expanding ring</span>
+        <div class="anat-desc">Pops out when a pulse lands on a node. Shows up as a square ring in Pixel Mode.</div>
+      </div>
+      <div class="anat-item">
+        <svg viewBox="0 0 36 36" fill="none">
+          <circle cx="18" cy="18" r="12" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="3.5 3.5"/>
+          <polygon points="18,11 25,18 18,25 11,18" fill="#070c1b" stroke="#34d399" stroke-width="1.8"/>
+          <circle cx="18" cy="18" r="1.8" fill="#34d399"/>
+        </svg>
+        <div class="anat-name">Loop / Retry</div>
+        <span class="anat-shape-tag">amber dashes</span>
+        <div class="anat-desc">Flags a file edited over and over or a tool that had to retry after failing.</div>
+      </div>
+      <div class="anat-item">
+        <svg viewBox="0 0 36 36" fill="none">
+          <circle cx="18" cy="18" r="12" stroke="#facc15" stroke-width="1.8" stroke-dasharray="3.5 3.5"/>
+          <rect x="12" y="12" width="12" height="12" rx="3" fill="#070c1b" stroke="#38bdf8" stroke-width="1.8"/>
+          <rect x="15.5" y="15.5" width="5" height="5" fill="#38bdf8"/>
+        </svg>
+        <div class="anat-name">Search Match</div>
+        <span class="anat-shape-tag">yellow dashes</span>
+        <div class="anat-desc">Marks nodes that match whatever you typed into search (supports regex too).</div>
+      </div>
+      <div class="anat-item">
+        <svg viewBox="0 0 36 36" fill="none">
+          <polygon points="18,4 22,8.5 18,13 14,8.5" fill="#facc15"/>
+          <circle cx="18" cy="23" r="7" fill="#070c1b" stroke="#e879f9" stroke-width="1.8"/>
+          <circle cx="18" cy="23" r="2.6" fill="#e879f9"/>
+        </svg>
+        <div class="anat-name">Pinned Note</div>
+        <span class="anat-shape-tag">gold diamond</span>
+        <div class="anat-desc">Sits above any step where you left yourself a note so you can spot it later.</div>
+      </div>
+      <div class="anat-item">
+        <svg viewBox="0 0 36 36" fill="none">
+          <rect x="5" y="10" width="26" height="19" rx="5" fill="rgba(52,211,153,0.08)" stroke="#34d399" stroke-width="1.4" stroke-dasharray="3 3"/>
+          <polygon points="13,15 17,19.5 13,24 9,19.5" fill="#070c1b" stroke="#34d399" stroke-width="1.6"/>
+          <polygon points="23,15 27,19.5 23,24 19,19.5" fill="#070c1b" stroke="#34d399" stroke-width="1.6"/>
+        </svg>
+        <div class="anat-name">Folder Group</div>
+        <span class="anat-shape-tag">dashed box</span>
+        <div class="anat-desc">Groups two or more File Hubs that live in the same parent folder.</div>
       </div>
     </div>
   </section>
@@ -441,66 +537,66 @@
   <!-- HOW IT WORKS -->
   <section id="how">
     <h2 class="sec-title">How it works</h2>
-    <p class="sec-sub">Three tiny local pieces—no build step, no Node, no pip installs, no cloud server.</p>
+    <p class="sec-sub">Three small local pieces. No Node, no pip packages, no external server.</p>
     <div class="grid-3">
       <div class="card">
-        <div class="card-num">01 · OBSERVE</div>
-        <h3>Reads local transcripts</h3>
-        <p>Passively watches Antigravity's local <code>transcript.jsonl</code> and <code>transcript_full.jsonl</code> files with zero hook overhead on the agent loop.</p>
+        <div class="card-num">01 · READ</div>
+        <h3>Watches your local logs</h3>
+        <p>Reads Antigravity's local <code>transcript.jsonl</code> files on disk in read-only mode, so it doesn't slow down the agent.</p>
       </div>
       <div class="card">
-        <div class="card-num">02 · TRANSFORM</div>
-        <h3>Builds the synaptic graph</h3>
-        <p>A pure Python 3 stdlib stdio MCP server links prompts, thoughts, tools, subagents, files, and concepts—and sums all-time local tokens.</p>
+        <div class="card-num">02 · LINK</div>
+        <h3>Connects the dots</h3>
+        <p>A plain Python 3 MCP server links prompts, thoughts, tools, subagents, files, and repeated topics, and totals up your token usage.</p>
       </div>
       <div class="card">
-        <div class="card-num">03 · VISUALIZE</div>
-        <h3>Runs inside Antigravity</h3>
-        <p>A self-contained HTML5 Canvas 3D engine renders right in the Antigravity side pane or full-page view using the official MCP Apps protocol.</p>
+        <div class="card-num">03 · DRAW</div>
+        <h3>Opens in Antigravity</h3>
+        <p>A single self-contained HTML file draws everything right in the side pane, a full tab, or your browser if you use the CLI.</p>
       </div>
     </div>
   </section>
 
   <!-- FEATURES -->
   <section id="features">
-    <h2 class="sec-title">Everything inside v3.0</h2>
-    <p class="sec-sub">Organized into a sleek tabbed menu (<code>View</code> · <code>Stats</code> · <code>Tools</code>) so the canvas stays clean.</p>
+    <h2 class="sec-title">What's in v3.0.1</h2>
+    <p class="sec-sub">Tucked inside one compact menu (<code>View</code> · <code>Stats</code> · <code>Tools</code>) so the canvas stays out of your way.</p>
     <div class="grid-3">
       <div class="card">
-        <h3>Crisp, Pixel &amp; 2D Tree modes</h3>
-        <p>Toggle sculpted biological/geometric nodes, retro 8-bit <strong>Pixel Mode</strong> (Bresenham lines + CRT scanlines), or a flat <strong>2D Tree</strong> DAG (<code>T</code>).</p>
+        <h3>3D, 2D Tree &amp; Pixel Mode</h3>
+        <p>Orbit the map in 3D, flatten it into a top-down <strong>2D Tree</strong> (<code>T</code>), or flip on 8-bit <strong>Pixel Mode</strong> (<code>P</code>) for blocky sprites and scanlines.</p>
       </div>
       <div class="card">
-        <h3>Flashes, Follow Cam &amp; Age-Fade</h3>
-        <p>Every arriving spark flashes the target neuron with shockwave rings. Turn on <strong>Follow</strong> (<code>F</code>) for hands-free gliding or <strong>Age</strong> (<code>A</code>) to cool older steps.</p>
+        <h3>Pulses that actually mean something</h3>
+        <p>Nothing sparkles randomly while idle. Links only light up when Gemini is running, when you scrub the timeline, or when you hover a node.</p>
       </div>
       <div class="card">
-        <h3>All-time tokens, cost &amp; cache %</h3>
-        <p>Tracks local <code>input</code>, <code>cache</code>, and <code>output</code> tokens with editable $/1M cost estimates, live <code>% hit</code> &amp; <code>context / 1M</code> meter, <code>tok/min</code> pill, daily &amp; model charts.</p>
+        <h3>Tokens, cost &amp; cache hit %</h3>
+        <p>Tracks local <code>input</code>, <code>cache</code>, and <code>output</code> tokens with editable $/1M rates, live <code>% hit</code>, context window usage, <code>tok/min</code>, and daily charts.</p>
       </div>
       <div class="card">
-        <h3>Backtrack loops &amp; live alerts</h3>
-        <p>Automatically flags repeatedly edited files and retried errors (<code>L</code>), attributes turn tokens per file, and triggers optional toast/chime alerts.</p>
+        <h3>Loop &amp; error spotting</h3>
+        <p>Highlights files that keep getting re-edited and failed tool retries (<code>L</code> / <code>E</code>), shows tokens spent per file, and can ping you with a toast or chime.</p>
       </div>
       <div class="card">
         <h3>Galaxy, Compare &amp; Failure Digest</h3>
-        <p>View recent chats as a linked 3D <strong>Galaxy</strong> (<code>G</code>), diff two chats side-by-side, or browse errors, loops, and pinned notes across chats.</p>
+        <p>Browse recent chats together in <strong>Galaxy</strong> view (<code>G</code>), compare two runs side-by-side, or scan errors, loops, and pinned notes in one list.</p>
       </div>
       <div class="card">
-        <h3>Subagent trees &amp; Open in Pane</h3>
-        <p>Expand spawned subagent transcripts right inside the graph, filter with regex (<code>!exclude</code>), and click any File hub to open it inside Antigravity.</p>
+        <h3>Subagents &amp; jump to file</h3>
+        <p>Expand spawned subagent runs inside the graph, filter nodes with regex (use <code>!word</code> to hide), and click any File Hub to open it in your editor.</p>
       </div>
       <div class="card">
-        <h3>Exports &amp; Shareable Cards</h3>
-        <p>Save <strong>Standalone Replay <code>.html</code></strong>, <strong>1200×630 Summary Card PNGs</strong>, <strong>3D Snapshots</strong>, <strong>Graph JSON</strong>, and <strong>Markdown Reports</strong> straight to <code>~/Downloads/</code>.</p>
+        <h3>Exports you can share</h3>
+        <p>Save a standalone replay <code>.html</code>, a 1200×630 summary card PNG, a 3D screenshot, raw JSON, or a Markdown report right to <code>~/Downloads/</code>.</p>
       </div>
       <div class="card">
-        <h3>Musical Web Audio &amp; 5 themes</h3>
-        <p>Opt-in layered glass chimes (or cozy 8-bit micro-arpeggios in Pixel Mode), theme dropdown, custom accent picker, and saved local preferences.</p>
+        <h3>6 themes &amp; optional sound</h3>
+        <p>Pick from Obsidian, Cyber, Solar, Arctic, New Year 2027 (switches on automatically Jan 1–7, 2027), or Daylight, plus optional Web Audio chimes.</p>
       </div>
       <div class="card">
-        <h3>Auto-updates &amp; opt-in count</h3>
-        <p>Optional hourly check against <code>plugin.json</code> with safe one-click <strong>Update Now</strong> (preserves custom Python path), plus a strictly opt-in zero-ID install prompt.</p>
+        <h3>Update checks &amp; opt-in counter</h3>
+        <p>Can check GitHub Releases for new versions and update in one click (keeping your custom Python path). The install counter is off by default and asks first.</p>
       </div>
     </div>
   </section>
@@ -508,50 +604,53 @@
   <!-- SHORTCUTS -->
   <section id="shortcuts" style="padding-top:12px">
     <h2 class="sec-title">Keyboard shortcuts</h2>
-    <p class="sec-sub">Press <code>?</code> inside Neural Brain anytime to pull up this card.</p>
+    <p class="sec-sub">Hit <code>?</code> inside Neural Brain anytime to see these.</p>
     <div class="card" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px 18px;font-size:13px">
       <div><code>⌘K</code> — Command palette</div>
       <div><code>C</code> — Clean mode</div>
       <div><code>Space</code> — Play / pause replay</div>
-      <div><code>P</code> — Retro Pixel Mode</div>
+      <div><code>P</code> — Pixel Mode</div>
       <div><code>N</code> — Show / hide names</div>
       <div><code>T</code> — 3D Orbit ↔ 2D Tree</div>
-      <div><code>F</code> — Follow camera</div>
-      <div><code>G</code> — Multi-chat Galaxy</div>
-      <div><code>A</code> — Age-Fade coloring</div>
+      <div><code>F</code> — Follow active node</div>
+      <div><code>G</code> — Galaxy view</div>
+      <div><code>A</code> — Fade older steps</div>
       <div><code>L</code> / <code>E</code> — Loops / Errors</div>
-      <div><code>H</code> / <code>Esc</code> — Zen mode</div>
-      <div><code>R</code> / <code>?</code> — Reset / Cheatsheet</div>
+      <div><code>H</code> / <code>Esc</code> — Hide UI</div>
+      <div><code>R</code> / <code>?</code> — Reset / Help</div>
     </div>
   </section>
 
   <!-- INSTALL -->
   <section id="install">
-    <h2 class="sec-title">Install in seconds</h2>
-    <p class="sec-sub">Works on macOS, Linux, and Windows with Python 3.</p>
+    <h2 class="sec-title">Install</h2>
+    <p class="sec-sub">Works on macOS, Linux, and Windows. You just need Python 3.</p>
     <div class="card">
       <div class="install-label">Option 1 · Antigravity CLI</div>
       <div class="code-block">
         <code id="cmdCli">agy plugin install https://github.com/Y0usifl9/Neural-Brain</code>
         <button class="copy-btn" data-copy="cmdCli">Copy</button>
       </div>
-      <div class="install-label">Option 2 · Manual clone</div>
+      <div class="install-label">Option 2 · Manual git clone</div>
       <div class="code-block">
         <code id="cmdGit">git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/neural-brain</code>
         <button class="copy-btn" data-copy="cmdGit">Copy</button>
       </div>
-      <div class="install-label">Windows 11 fix (bypass Microsoft Store python3 stub)</div>
+      <div class="install-label">Windows 11 only · Fix "Python was not found"</div>
       <div class="code-block">
         <code id="cmdWin">py -3 "$env:USERPROFILE\.gemini\config\plugins\neural-brain\server\neural_mcp.py" --fix-config</code>
         <button class="copy-btn" data-copy="cmdWin">Copy</button>
       </div>
-      <div class="install-label">Antigravity CLI · Live Browser Viewer</div>
+      <p class="install-row-note">
+        Skip this if the plugin already starts. On Windows 11, the Microsoft Store sometimes intercepts the <code>python3</code> command even when real Python is installed—this updates your plugin config to point directly at your actual Python executable.
+      </p>
+      <div class="install-label">Optional · Open in a browser tab (for CLI users)</div>
       <div class="code-block">
         <code id="cmdWeb">python ~/.gemini/config/plugins/neural-brain/server/neural_mcp.py --web</code>
         <button class="copy-btn" data-copy="cmdWeb">Copy</button>
       </div>
       <p style="font-size:12.5px;color:var(--text-mute);margin:14px 0 0">
-        Open it from the Antigravity side pane <strong>"+"</strong> menu (<strong>Neural Brain</strong>), the left sidebar, or launch <code>--web</code> for terminal <code>antigravity-cli</code> sessions.
+        Open it from the side pane <strong>"+"</strong> menu (<strong>Neural Brain</strong>) or the left sidebar. On terminal-only <code>antigravity-cli</code>, run the <code>--web</code> command above.
       </p>
     </div>
   </section>
@@ -559,7 +658,7 @@
   <!-- PRIVACY -->
   <section>
     <div class="callout">
-      <strong>Privacy &amp; transparency:</strong> All conversation transcripts stay <strong>100% local and read-only</strong>—zero prompts, outputs, or personal data ever leave your machine. Optional network calls are strictly limited to the toggleable GitHub release check (<code>plugin.json</code>) and the strictly opt-in, default-off, zero-ID anonymous install counter. Google's internal cloud neural-network weights are not exposed—Neural Brain visualizes Gemini's observable reasoning stream from local Antigravity logs.
+      <strong>Privacy:</strong> Your chat transcripts stay <strong>on your computer and read-only</strong>. Nothing you type or generate is uploaded anywhere. The only optional network requests are checking GitHub for new releases (can be turned off) and an anonymous install counter that starts off and asks before sending a single ping. This shows Gemini's observable logs from Antigravity, not Google's private model weights.
     </div>
   </section>
 </main>
@@ -623,7 +722,13 @@
   let activeTheme = 'obsidian';
   let showNames = false;
   let pixelMode = false;
+  let treeMode = false;
   let selectedId = -1;
+
+  const THEME_LABELS = {
+    obsidian: 'Obsidian', cyber: 'Cyber', solar: 'Solar',
+    arctic: 'Arctic', newyear: 'New Year 2027', daylight: 'Daylight',
+  };
 
   const themeBar = document.getElementById('themeBar');
   function applyTheme(key) {
@@ -648,7 +753,7 @@
     const b = document.createElement('button');
     b.className = 'swatch-btn' + (k === activeTheme ? ' active' : '');
     b.dataset.key = k;
-    b.title = k[0].toUpperCase() + k.slice(1);
+    b.title = THEME_LABELS[k] || (k[0].toUpperCase() + k.slice(1));
     b.style.background = v.swatch;
     b.onclick = () => applyTheme(k);
     themeBar.appendChild(b);
@@ -680,36 +785,58 @@
   window.addEventListener('resize', resize); resize();
 
   const data = [
-    { label: 'User Prompt',     type: 'prompt',   info: 'Visualize Gemini thinking in 3D' },
-    { label: 'Thought #1',      type: 'thought',  info: '486 out tok · reading plugin structure' },
-    { label: 'read: SKILL.md',  type: 'tool',     info: 'read_file · completed in 18ms' },
-    { label: 'Thought #2',      type: 'thought',  info: '891 out tok · designing crisp + pixel modes' },
-    { label: 'search_web',      type: 'tool',     info: 'MCP Apps SEP-1865 spec lookup' },
-    { label: 'Thought #3',      type: 'thought',  info: '1.4k out tok · firing action potentials' },
-    { label: 'write: ui.html',  type: 'tool',     info: 'write_file · self-contained 3D canvas' },
-    { label: 'neural_mcp.py',   type: 'file',     info: 'referenced across 3 steps' },
-    { label: 'neural_map.html', type: 'file',     info: 'referenced across 4 steps' },
-    { label: 'MCP Apps',        type: 'concept',  info: 'linked to 3 reasoning steps' },
-    { label: '3D Cortex',       type: 'concept',  info: 'linked to 4 reasoning steps' },
-    { label: 'All-Time Tokens', type: 'concept',  info: '1,842,910 local tokens cached' },
-    { label: 'Subagent',        type: 'subagent', info: 'delegated worker node' },
+    { label: 'User Prompt',     type: 'prompt',   row: 0, info: 'See how Gemini works in 3D' },
+    { label: 'Thought #1',      type: 'thought',  row: 1, info: '486 out tok · reading plugin structure' },
+    { label: 'read: SKILL.md',  type: 'tool',     row: 2, info: 'read_file · finished in 18ms' },
+    { label: 'neural_mcp.py',   type: 'file',     row: 2, info: 'touched across 3 steps' },
+    { label: 'Thought #2',      type: 'thought',  row: 3, info: '891 out tok · building 3D + 2D tree views' },
+    { label: 'search_web',      type: 'tool',     row: 4, info: 'MCP Apps spec lookup' },
+    { label: 'MCP Apps',        type: 'concept',  row: 4, info: 'shows up in 3 steps' },
+    { label: 'All-Time Tokens', type: 'concept',  row: 4, info: '1,842,910 local tokens counted' },
+    { label: 'Thought #3',      type: 'thought',  row: 5, info: '1.4k out tok · wiring up live pulses' },
+    { label: 'write: ui.html',  type: 'tool',     row: 6, info: 'write_file · single HTML canvas' },
+    { label: 'neural_map.html', type: 'file',     row: 6, info: 'touched across 4 steps' },
+    { label: 'Subagent',        type: 'subagent', row: 6, info: 'helper agent for a side task' },
+    { label: '3D Cortex',       type: 'concept',  row: 6, info: 'shows up in 4 steps' },
   ];
   const nodes = data.map((d, i) => {
     const ang = i * 2.39996;
     const rad = i === 0 ? 18 : (d.type === 'thought' ? 78 : (d.type === 'tool' ? 132 : 162));
+    const ox = Math.cos(ang) * rad;
+    const oy = i === 0 ? -74 : Math.sin(ang * 1.45) * 70;
+    const oz = Math.sin(ang) * rad;
     return {
       ...d, id: i,
-      x: Math.cos(ang) * rad,
-      y: i === 0 ? -74 : Math.sin(ang * 1.45) * 70,
-      z: Math.sin(ang) * rad,
+      x: ox, y: oy, z: oz,
+      ox, oy, oz,
+      tx: 0, ty: 0,
       r: d.type === 'prompt' ? 9.5 : (d.type === 'thought' ? 8.2 : (d.type === 'subagent' ? 7.5 : 6.4)),
       flash: 0, phase: i * 1.1,
       sx: 0, sy: 0, sz: 0, sr: 6,
     };
   });
+  // Compute clean flat top-down 2D tree coordinates per row
+  const rowGroups = new Map();
+  nodes.forEach((n) => {
+    if (!rowGroups.has(n.row)) rowGroups.set(n.row, []);
+    rowGroups.get(n.row).push(n);
+  });
+  const sortedRows = Array.from(rowGroups.keys()).sort((a, b) => a - b);
+  const yStep = 40;
+  const yStart = -((sortedRows.length - 1) * yStep) * 0.5;
+  sortedRows.forEach((rk, ri) => {
+    const grp = rowGroups.get(rk);
+    const xStep = Math.min(108, 340 / Math.max(1, grp.length));
+    const xStart = -((grp.length - 1) * xStep) * 0.5;
+    grp.forEach((n, ci) => {
+      n.tx = xStart + ci * xStep;
+      n.ty = yStart + ri * yStep;
+    });
+  });
+
   const edges = [
-    [0,1],[1,2],[1,3],[3,4],[3,5],[5,6],[5,12],
-    [0,10],[1,9],[2,7],[3,11],[4,9],[5,8],[6,8],[3,7],[1,11],[12,10],
+    [0,1],[1,2],[1,3],[1,4],[4,5],[4,6],[4,7],[4,8],[8,9],[8,10],[8,11],[8,12],
+    [0,12],[2,3],[5,6],[9,10],[4,3],[1,7],[11,12],
   ].map(([a, b]) => ({ a, b }));
   const pulses = [];
   const ripples = [];
@@ -728,6 +855,13 @@
     inspector.innerHTML = `<span><strong>${n.label}</strong> · ${n.info}</span><span class="pv-tok">${n.type}</span>`;
   }
 
+  const pvHint = document.getElementById('pvHint');
+  document.getElementById('pvTree').onclick = (e) => {
+    treeMode = !treeMode;
+    e.currentTarget.textContent = treeMode ? '3D Orbit' : '2D Tree';
+    e.currentTarget.classList.toggle('active', treeMode);
+    if (pvHint) pvHint.textContent = treeMode ? 'flat top-down tree · scroll to zoom' : 'drag to orbit · scroll to zoom';
+  };
   document.getElementById('pvPixel').onclick = (e) => {
     pixelMode = !pixelMode;
     e.currentTarget.textContent = pixelMode ? 'Pixel: On' : 'Pixel: Off';
@@ -742,14 +876,14 @@
   document.getElementById('pvPulse').onclick = () => {
     triggerWave(0);
     setTimeout(() => triggerWave(1), 220);
-    setTimeout(() => triggerWave(3), 450);
-    setTimeout(() => triggerWave(5), 680);
+    setTimeout(() => triggerWave(4), 450);
+    setTimeout(() => triggerWave(8), 680);
   };
 
   let yaw = 0.55, pitch = 0.24, dist = 420, drag = false, moved = false, lx = 0, ly = 0;
   canvas.addEventListener('pointerdown', (e) => { drag = true; moved = false; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {
-    if (!drag) return;
+    if (!drag || treeMode) return;
     const dx = e.clientX - lx, dy = e.clientY - ly;
     if (Math.hypot(dx, dy) > 2) moved = true;
     yaw -= dx * 0.008;
@@ -822,7 +956,12 @@
   function loop(now) {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const time = now * 0.001;
-    if (!drag) yaw += dt * 0.22;
+    if (treeMode) {
+      yaw += (0 - yaw) * Math.min(1, dt * 8);
+      pitch += (0 - pitch) * Math.min(1, dt * 8);
+    } else if (!drag) {
+      yaw += dt * 0.22;
+    }
     timer += dt;
     if (timer > 1.05) { timer = 0; triggerWave(waveIdx % nodes.length); waveIdx++; }
 
@@ -832,30 +971,40 @@
     ctx.imageSmoothingEnabled = !pixelMode;
     ctx.clearRect(0, 0, w, h);
 
-    // Subtle equator ring
-    ctx.strokeStyle = th.dark ? 'rgba(148,163,255,0.08)' : 'rgba(71,85,135,0.09)';
-    ctx.lineWidth = 1;
-    if (pixelMode) {
-      ctx.fillStyle = ctx.strokeStyle;
-      for (let i = 0; i < 36; i++) {
-        const a = (i / 36) * Math.PI * 2;
-        const p = proj(Math.cos(a) * 168, 0, Math.sin(a) * 168);
-        ctx.fillRect(snap(p.x), snap(p.y), S, S);
+    // Subtle equator ring (hidden in flat 2D Tree mode)
+    if (!treeMode) {
+      ctx.strokeStyle = th.dark ? 'rgba(148,163,255,0.08)' : 'rgba(71,85,135,0.09)';
+      ctx.lineWidth = 1;
+      if (pixelMode) {
+        ctx.fillStyle = ctx.strokeStyle;
+        for (let i = 0; i < 36; i++) {
+          const a = (i / 36) * Math.PI * 2;
+          const p = proj(Math.cos(a) * 168, 0, Math.sin(a) * 168);
+          ctx.fillRect(snap(p.x), snap(p.y), S, S);
+        }
+      } else {
+        ctx.beginPath();
+        for (let i = 0; i <= 48; i++) {
+          const a = (i / 48) * Math.PI * 2;
+          const p = proj(Math.cos(a) * 168, 0, Math.sin(a) * 168);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        }
+        ctx.stroke();
       }
-    } else {
-      ctx.beginPath();
-      for (let i = 0; i <= 48; i++) {
-        const a = (i / 48) * Math.PI * 2;
-        const p = proj(Math.cos(a) * 168, 0, Math.sin(a) * 168);
-        if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
-      }
-      ctx.stroke();
     }
 
+    const lerp = Math.min(1, dt * 7);
     nodes.forEach((n) => {
+      const gx = treeMode ? n.tx : n.ox;
+      const gy = treeMode ? n.ty : n.oy;
+      const gz = treeMode ? 0 : n.oz;
+      n.x += (gx - n.x) * lerp;
+      n.y += (gy - n.y) * lerp;
+      n.z += (gz - n.z) * lerp;
       n.flash = Math.max(0, n.flash - dt * 1.4);
-      const p = proj(n.x, n.y + Math.sin(time * 1.1 + n.phase) * 5, n.z);
-      n.sx = p.x; n.sy = p.y; n.sz = p.z;
+      const bob = treeMode ? 0 : Math.sin(time * 1.1 + n.phase) * 5;
+      const p = proj(n.x, n.y + bob, n.z);
+      n.sx = p.x; n.sy = p.y - (treeMode ? 10 : 0); n.sz = p.z;
       n.sr = Math.max(3.2, n.r * p.sc * (1 + n.flash * 0.3));
     });
 
