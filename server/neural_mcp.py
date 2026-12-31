@@ -12,6 +12,7 @@ import argparse
 import base64
 import collections
 import glob
+import http.server
 import json
 import os
 import re
@@ -22,6 +23,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+import webbrowser
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +35,7 @@ PLUGIN_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_HTML = PLUGIN_ROOT / "ui" / "neural_map.html"
 REPO_URL = "https://github.com/Y0usifl9/Neural-Brain"
 REMOTE_MANIFEST_URL = "https://raw.githubusercontent.com/Y0usifl9/Neural-Brain/main/plugin.json"
+REMOTE_RELEASE_API_URL = "https://api.github.com/repos/Y0usifl9/Neural-Brain/releases/latest"
 REMOTE_ARCHIVE_URL = "https://github.com/Y0usifl9/Neural-Brain/archive/refs/heads/main.zip"
 OPT_IN_INSTALL_PING_URL = "https://visitor-badge.laobi.icu/badge?page_id=Y0usifl9.Neural-Brain.installs"
 _UPDATE_CACHE: dict[str, Any] = {"ts": 0.0, "result": None}
@@ -72,6 +75,7 @@ def save_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
         "theme", "customAccent", "pixelMode", "showLabels", "heatmap",
         "soundOn", "autoOrbit", "showTicker", "costRates", "notes", "autoUpdateCheck",
         "installTelemetryChoice", "installPingSent", "alertsOn", "alertCostUsd",
+        "newYear2027Switched", "lastNotifiedVersion",
     }
     clean = {k: prefs[k] for k in allowed if k in prefs}
     path = _prefs_file()
@@ -103,7 +107,7 @@ STOPWORDS = {
 }
 
 FILE_EXT_RE = re.compile(
-    r"(?:~|/|[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|jsonc|jsonl|md|html|css|svg|yaml|yml|toml|dart|go|rs|sh|zsh|txt|sql|env|cfg|ini|xml)\b"
+    r"(?:~|/|[A-Za-z]:\\|[A-Za-z0-9_.-]+[/\\])+[A-Za-z0-9_.-]+\.(?:py|js|mjs|cjs|ts|tsx|jsx|json|jsonc|jsonl|md|html|css|svg|yaml|yml|toml|dart|go|rs|sh|zsh|bat|cmd|ps1|txt|sql|env|cfg|ini|xml)\b"
 )
 BARE_FILE_RE = re.compile(
     r"\b([A-Za-z0-9_-]{2,40}\.(?:py|js|ts|tsx|jsx|json|md|html|css|svg|yaml|yml|dart|go|rs|sh|jsonl))\b"
@@ -630,12 +634,14 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                 if parent_id:
                     add_edge(parent_id, tid, "spawn" if is_sub else "invoke", 0.85, step_idx, is_firing)
 
-                # Extract files and concepts from tool args
+                # Extract files and concepts from tool args (supports POSIX & Windows drive paths)
                 raw_path_arg = str(targs.get("Path") or "").strip('"')
                 arg_blob = json.dumps(targs, ensure_ascii=False)
                 tc_files = _extract_file_refs(arg_blob)
-                if raw_path_arg and raw_path_arg.startswith("/") and tc_files:
-                    file_full_paths.setdefault(os.path.basename(raw_path_arg), raw_path_arg)
+                is_abs_path = bool(raw_path_arg and (raw_path_arg.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", raw_path_arg)))
+                if is_abs_path and tc_files:
+                    norm_base = raw_path_arg.replace("\\", "/").rsplit("/", 1)[-1]
+                    file_full_paths.setdefault(norm_base, raw_path_arg)
                     file_full_paths.setdefault(tc_files[0], raw_path_arg)
                 for fp in tc_files:
                     file_links[fp].append((tid, step_idx))
@@ -1566,7 +1572,7 @@ def send_opt_in_install_ping(opted_in: bool) -> dict[str, Any]:
 
 
 def check_for_updates(force: bool = False) -> dict[str, Any]:
-    """Check GitHub main branch plugin.json for a newer release (zero user data sent)."""
+    """Check GitHub Releases & main plugin.json for a newer version (zero user data sent)."""
     now = time.time()
     cached_res = _UPDATE_CACHE.get("result")
     if not force and cached_res and (now - float(_UPDATE_CACHE.get("ts") or 0)) < 3600.0:
@@ -1580,6 +1586,9 @@ def check_for_updates(force: bool = False) -> dict[str, Any]:
         "updateAvailable": False,
         "isGitRepo": is_git_repo,
         "repoUrl": REPO_URL,
+        "releaseUrl": f"{REPO_URL}/releases",
+        "releaseName": "",
+        "releaseNotes": "",
         "checkedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     try:
@@ -1595,6 +1604,31 @@ def check_for_updates(force: bool = False) -> dict[str, Any]:
         result["updateAvailable"] = _parse_version(latest) > _parse_version(current)
     except Exception as exc:
         result["error"] = str(exc)
+
+    # Also check GitHub latest Release tag & notes (best effort)
+    try:
+        rel_raw = _http_get_bytes(
+            REMOTE_RELEASE_API_URL,
+            user_agent=f"neural-brain/{current}",
+            timeout=4.5,
+            max_bytes=65536,
+        ).decode("utf-8", errors="replace")
+        rel = json.loads(rel_raw)
+        tag = str(rel.get("tag_name") or "").lstrip("vV")
+        if tag:
+            if _parse_version(tag) > _parse_version(result["latestVersion"]):
+                result["latestVersion"] = tag
+            if _parse_version(tag) > _parse_version(current):
+                result["updateAvailable"] = True
+                result.pop("error", None)
+        if rel.get("html_url"):
+            result["releaseUrl"] = str(rel["html_url"])
+        if rel.get("name"):
+            result["releaseName"] = _truncate(str(rel["name"]), 64)
+        if rel.get("body"):
+            result["releaseNotes"] = _truncate(str(rel["body"]).replace("\r", " ").replace("\n", " "), 180)
+    except Exception:
+        pass
 
     _UPDATE_CACHE["ts"] = now
     _UPDATE_CACHE["result"] = result
@@ -1941,7 +1975,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "2.3.0",
+                        "version": "2.5.0",
                     },
                 },
             }
@@ -2182,15 +2216,115 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
         }
 
 
+def fix_mcp_config(target_root: Path | None = None) -> Path:
+    """Write the current real Python executable (sys.executable) into mcp_config.json.
+
+    Fixes Windows 11 Microsoft Store python3 alias traps and minimal macOS GUI PATHs.
+    """
+    root = target_root or PLUGIN_ROOT
+    cfg_path = root / "mcp_config.json"
+    cfg: dict[str, Any] = {}
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        except Exception:
+            cfg = {}
+    servers = cfg.setdefault("mcpServers", {})
+    srv = servers.setdefault("neural_brain", {})
+    srv["command"] = sys.executable
+    if not srv.get("args"):
+        srv["args"] = ["-u", "${PLUGIN_ROOT}/server/neural_mcp.py", "--data_dir=${PLUGIN_DATA}"]
+    cfg_path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    return cfg_path
+
+
+def run_web_server(port: int = 8765, open_browser: bool = True, extra_roots: list[str] | None = None) -> None:
+    """Run a local localhost-only HTTP viewer for antigravity-cli & standalone browser usage."""
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            pass
+
+        def _write_json(self, code: int, payload: Any) -> None:
+            raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def do_GET(self) -> None:
+            if self.path in ("/", "/index.html"):
+                html = _load_app_html().encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(html)))
+                self.end_headers()
+                self.wfile.write(html)
+                return
+            if self.path == "/healthz":
+                self._write_json(200, {"ok": True, "version": _read_local_version()})
+                return
+            self.send_error(404)
+
+        def do_POST(self) -> None:
+            if self.path != "/api/tool":
+                self.send_error(404)
+                return
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(min(length, 20 * 1024 * 1024)).decode("utf-8"))
+                tname = str(body.get("name") or "")
+                targs = body.get("arguments") or {}
+                resp = _handle_request(
+                    {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tname, "arguments": targs}},
+                    extra_roots=extra_roots,
+                )
+                if not resp or "error" in resp:
+                    self._write_json(400, {"error": (resp or {}).get("error", "Unknown error")})
+                    return
+                self._write_json(200, resp["result"])
+            except Exception as exc:
+                self._write_json(500, {"error": str(exc)})
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    print(f"Neural Brain live viewer running at {url} (Ctrl+C to stop)", flush=True)
+    if open_browser:
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        httpd.server_close()
+
+
 def main() -> None:
     global _PREFS_PATH
-    parser = argparse.ArgumentParser(description="Neural Brain MCP Server")
+    parser = argparse.ArgumentParser(description="Neural Brain MCP Server & Local Viewer")
     parser.add_argument("--brain_dir", action="append", default=[], help="Extra brain directory to scan")
     parser.add_argument("--data_dir", default="", help="Optional persistent directory for saved UI preferences")
+    parser.add_argument("--fix-config", action="store_true", help="Write this Python executable path into mcp_config.json (fixes Windows python3 alias & macOS GUI PATH)")
+    parser.add_argument("--web", action="store_true", help="Launch live 3D web viewer on 127.0.0.1 for antigravity-cli users")
+    parser.add_argument("--port", type=int, default=8765, help="Port for --web mode (default: 8765)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser in --web mode")
     args = parser.parse_args()
     extra_roots = [os.path.expanduser(p) for p in args.brain_dir]
     if args.data_dir:
         _PREFS_PATH = os.path.join(os.path.expanduser(args.data_dir), "prefs.json")
+
+    if args.fix_config:
+        cfg_path = fix_mcp_config()
+        print(f"Updated {cfg_path} to use: {sys.executable}")
+        return
+
+    if args.web:
+        run_web_server(port=args.port, open_browser=not args.no_browser, extra_roots=extra_roots)
+        return
 
     _log(f"Started (html={DEFAULT_HTML})")
     for line in sys.stdin:

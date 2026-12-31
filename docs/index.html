@@ -336,7 +336,7 @@
   <!-- HERO -->
   <section class="hero">
     <div>
-      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v2.3</div>
+      <div class="eyebrow"><span class="dot"></span>Antigravity MCP App · v2.5</div>
       <h1>Watch Gemini <span class="accent-text">think in 3D.</span></h1>
       <p class="lead">
         A zero-dependency Antigravity extension that maps Gemini's live reasoning stream, tool calls, subagent trees, backtrack loops, cache hit %, estimated cost, and all-time local tokens—in crisp vector geometry or retro pixel mode.
@@ -463,7 +463,7 @@
 
   <!-- FEATURES -->
   <section id="features">
-    <h2 class="sec-title">Everything inside v2.3</h2>
+    <h2 class="sec-title">Everything inside v2.5</h2>
     <p class="sec-sub">Organized into a sleek tabbed menu (<code>View</code> · <code>Stats</code> · <code>Tools</code>) so the canvas stays clean.</p>
     <div class="grid-3">
       <div class="card">
@@ -538,9 +538,18 @@
         <code id="cmdGit">git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/neural-brain</code>
         <button class="copy-btn" data-copy="cmdGit">Copy</button>
       </div>
+      <div class="install-label">Windows 11 fix (bypass Microsoft Store python3 stub)</div>
+      <div class="code-block">
+        <code id="cmdWin">py -3 "$env:USERPROFILE\.gemini\config\plugins\neural-brain\server\neural_mcp.py" --fix-config</code>
+        <button class="copy-btn" data-copy="cmdWin">Copy</button>
+      </div>
+      <div class="install-label">Antigravity CLI · Live Browser Viewer</div>
+      <div class="code-block">
+        <code id="cmdWeb">python ~/.gemini/config/plugins/neural-brain/server/neural_mcp.py --web</code>
+        <button class="copy-btn" data-copy="cmdWeb">Copy</button>
+      </div>
       <p style="font-size:12.5px;color:var(--text-mute);margin:14px 0 0">
-        Open it from the Antigravity side pane <strong>"+"</strong> menu (<strong>Neural Brain</strong>), the left sidebar, or by asking Gemini to <em>"Open Neural Brain"</em>.
-        If <code>python3</code> isn't found (e.g. macOS GUI <code>PATH</code> or Windows <code>python</code>), set <code>"command"</code> in <code>mcp_config.json</code> to your full Python path.
+        Open it from the Antigravity side pane <strong>"+"</strong> menu (<strong>Neural Brain</strong>), the left sidebar, or launch <code>--web</code> for terminal <code>antigravity-cli</code> sessions.
       </p>
     </div>
   </section>
@@ -594,6 +603,12 @@
       text: '#f0f9ff', dim: '#93c5fd', mute: '#4b7aa3', accent: '#38bdf8', accent2: '#5eead4',
       grid: 'rgba(125,211,252,0.065)', dark: true, swatch: '#38bdf8',
       cats: { prompt: '#ffffff', thought: '#38bdf8', tool: '#818cf8', file: '#5eead4', concept: '#60a5fa', subagent: '#f472b6' },
+    },
+    newyear: {
+      bg: '#070914', bg2: '#1a1430', surface: 'rgba(18,16,36,0.78)', solid: '#121024',
+      text: '#fefce8', dim: '#fde68a', mute: '#a89668', accent: '#fbbf24', accent2: '#f472b6',
+      grid: 'rgba(251,191,36,0.07)', dark: true, swatch: '#fbbf24',
+      cats: { prompt: '#ffffff', thought: '#fbbf24', tool: '#38bdf8', file: '#34d399', concept: '#e879f9', subagent: '#fb7185' },
     },
     daylight: {
       bg: '#f2f5fc', bg2: '#e4ebf7', surface: 'rgba(255,255,255,0.86)', solid: '#ffffff',

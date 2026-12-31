@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.5.0
+- **Festive New Year 2027 theme (`New Year 2027`)**: Champagne gold, midnight navy, ruby/emerald accents, and gentle drifting sparkle confetti in both Crisp and Pixel modes.
+- **Automatic midnight 2027 switch**: Automatically switches once when your local clock enters New Year's week (`Jan 1–7, 2027`), celebrates with a flash burst + toast, and remembers if you manually switch back.
+- **New Release Notifications**: Checks GitHub Releases (`releases/latest`) alongside `plugin.json`, notifies once per new release with a toast, chime, optional native notification, top-bar `↑ vX.Y.Z` pill, release-notes snippet, and a **`Release ↗`** link.
+
+## 2.4.0
+- **Windows 11 & macOS `--fix-config` helper**: Run `py -3 .../server/neural_mcp.py --fix-config` (Windows) or `python3 .../server/neural_mcp.py --fix-config` (macOS/Linux) to automatically write your real Python executable into `mcp_config.json`—fixing the Windows 11 Microsoft Store `python3` alias error.
+- **Standalone `--web` Browser Mode for `antigravity-cli`**: Run `python .../server/neural_mcp.py --web` to launch the full live 3D viewer on `http://127.0.0.1:8765` watching `antigravity-cli` transcripts in any browser.
+- **Windows drive-letter file path support**: Improved file extraction and full-path tracking for Windows (`C:\...`) transcripts.
+
 ## 2.3.0
 - **Cache Hit % & Context Meter**: Live `% hit` pill in the top bar plus a `context / 1M` progress bar inside **`⋯ → Stats`**.
 - **Click-to-Open File in Antigravity**: File hub Inspector now includes **`Open in Side Pane ↗`** using `com.google.antigravity/toggle-aux-pane`.

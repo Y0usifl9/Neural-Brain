@@ -1011,6 +1011,7 @@
         <option value="cyber">Cyber (Emerald / Lime)</option>
         <option value="solar">Solar (Amber / Coral)</option>
         <option value="arctic">Arctic (Ice / Glacier)</option>
+        <option value="newyear">New Year 2027 (Gold / Midnight)</option>
         <option value="daylight">Daylight (Light Lab)</option>
       </select>
       <div class="accent-row">
@@ -1126,12 +1127,13 @@
     <div class="update-card">
       <div class="pop-label" style="margin:0">
         <span>Updates (GitHub)</span>
-        <span id="updateVerLabel">v2.3.0</span>
+        <span id="updateVerLabel">v2.5.0</span>
       </div>
-      <div id="updateStatus" class="update-status">Checks plugin.json on GitHub (no user data sent).</div>
+      <div id="updateStatus" class="update-status">Checks GitHub Releases &amp; plugin.json (no user data sent).</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
         <button id="btnCheckUpdate" class="btn" style="border:1px solid var(--border);padding:3px 8px">Check Now</button>
         <button id="btnApplyUpdate" class="btn active" style="display:none;padding:3px 8px">Update Now</button>
+        <button id="btnOpenRelease" class="btn" style="display:none;border:1px solid var(--border);padding:3px 8px">Release ↗</button>
         <button id="btnAutoUpdate" class="btn active" style="border:1px solid var(--border);padding:3px 8px;margin-left:auto" title="Check GitHub for updates on open">Auto: On</button>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:6px;border-top:1px solid var(--border)">
@@ -1393,6 +1395,36 @@
       edges: {
         flow: '56,189,248', invoke: '129,140,248', spawn: '244,114,182',
         return: '94,234,212', touch: '125,211,252', cooccur: '186,230,253',
+      },
+    },
+    newyear: {
+      name: 'New Year 2027',
+      isDark: true,
+      swatch: '#fbbf24',
+      vars: {
+        '--bg': '#070914',
+        '--bg-radial': 'radial-gradient(circle at 50% 42%, #241936 0%, #0d1024 48%, #04050c 100%)',
+        '--panel': 'rgba(18, 16, 36, 0.78)',
+        '--panel-strong': 'rgba(22, 18, 42, 0.95)',
+        '--border': 'rgba(251, 191, 36, 0.24)',
+        '--border-bright': 'rgba(253, 224, 71, 0.5)',
+        '--text': '#fefce8',
+        '--text-dim': '#fde68a',
+        '--text-mute': '#a89668',
+        '--accent': '#fbbf24',
+      },
+      glow: 'rgba(251, 191, 36, 0.14)',
+      starHues: ['253,224,71', '251,191,36', '244,114,182', '52,211,153'],
+      ring: 'rgba(251,191,36,0.11)',
+      cats: {
+        user: '#ffffff', think: '#fbbf24', reply: '#fde047',
+        read: '#38bdf8', write: '#fb7185', exec: '#facc15',
+        search: '#34d399', agent: '#f472b6', meta: '#cbd5e1',
+        file: '#34d399', concept: '#e879f9', tool: '#f59e0b',
+      },
+      edges: {
+        flow: '251,191,36', invoke: '253,224,71', spawn: '244,114,182',
+        return: '52,211,153', touch: '251,113,133', cooccur: '253,230,138',
       },
     },
     daylight: {
@@ -1811,6 +1843,8 @@
       autoUpdateCheck: Boolean(state.autoUpdateCheck),
       alertsOn: Boolean(state.alertsOn),
       alertCostUsd: Number(state.alertCostUsd || 5),
+      newYear2027Switched: Boolean(state.newYear2027Switched),
+      lastNotifiedVersion: state.lastNotifiedVersion || '',
     };
   }
   function applyLoadedPrefs(p) {
@@ -1843,6 +1877,8 @@
       const ac = document.getElementById('alertCostInput');
       if (ac) ac.value = String(p.alertCostUsd);
     }
+    if (typeof p.newYear2027Switched === 'boolean') state.newYear2027Switched = p.newYear2027Switched;
+    if (typeof p.lastNotifiedVersion === 'string') state.lastNotifiedVersion = p.lastNotifiedVersion;
     if (p.installTelemetryChoice === 'opted_in' || p.installTelemetryChoice === 'declined') {
       state.installTelemetryChoice = p.installTelemetryChoice;
       syncInstallOptInBtn();
@@ -1905,6 +1941,9 @@
     costRates: { in: 1.25, cache: 0.30, out: 10.0 },
     notes: {},
     autoUpdateCheck: true,
+    newYear2027Switched: false,
+    lastNotifiedVersion: '',
+    latestReleaseUrl: 'https://github.com/Y0usifl9/Neural-Brain/releases',
     installTelemetryChoice: '',
     tree2D: false,
     followCam: false,
@@ -1984,10 +2023,11 @@
     }
   }
 
-  // ---------- MCP Apps Bridge (SEP-1865) ----------
+  // ---------- MCP Apps Bridge (SEP-1865) + Local --web HTTP Bridge ----------
   const bridge = {
     nextId: 1,
     pending: new Map(),
+    httpMode: false,
     send(msg) {
       if (window.parent && window.parent !== window) window.parent.postMessage(msg, '*');
     },
@@ -2007,13 +2047,32 @@
     },
     async init() {
       if (!window.parent || window.parent === window) {
+        // Standalone browser: detect live local --web server vs static file preview
+        const isLocalHttp = /^https?:$/.test(window.location.protocol) && /^(127\.0\.0\.1|localhost)$/.test(window.location.hostname);
+        if (isLocalHttp) {
+          try {
+            const h = await fetch('/healthz');
+            if (h.ok) {
+              this.httpMode = true;
+              state.hostHasTools = true;
+              this.startPolling();
+              this.callTool('get_prefs', {}).then((r) => {
+                if (r?.prefs) applyLoadedPrefs(r.prefs);
+                if (!state.installTelemetryChoice) document.getElementById('optInBanner')?.classList.add('show');
+                if (state.autoUpdateCheck) checkUpdate(false);
+              }).catch(() => {});
+              pollState();
+              return;
+            }
+          } catch (_e) {}
+        }
         applySnapshot(buildDemoSnapshot(), true);
         return;
       }
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '2.3.0' },
+          appInfo: { name: 'Neural Brain', version: '2.5.0' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -2094,6 +2153,16 @@
       }
     },
     async callTool(name, args = {}) {
+      if (this.httpMode) {
+        const r = await fetch('/api/tool', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, arguments: args }),
+        });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const data = await r.json();
+        return data?.structuredContent || null;
+      }
       const res = await this.request('tools/call', { name, arguments: args });
       return res?.structuredContent || null;
     },
@@ -2905,18 +2974,64 @@
     `;
   }
 
-  // ---------- GitHub Auto-Update Checker & Applier ----------
+  // ---------- New Year 2027 Auto-Switch & Festive Sparkles ----------
+  const confetti = Array.from({ length: 44 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    vy: 0.03 + Math.random() * 0.06,
+    drift: (Math.random() - 0.5) * 0.02,
+    size: 2 + Math.random() * 2.5,
+    phase: Math.random() * Math.PI * 2,
+    color: ['#fbbf24', '#fde047', '#f472b6', '#34d399', '#38bdf8', '#ffffff'][(Math.random() * 6) | 0],
+  }));
+
+  function checkNewYear2027() {
+    const d = new Date();
+    const isNewYearWeek = d.getFullYear() === 2027 && d.getMonth() === 0 && d.getDate() <= 7;
+    if (isNewYearWeek && !state.newYear2027Switched) {
+      state.newYear2027Switched = true;
+      state.customAccent = '';
+      applyTheme('newyear', true);
+      showToast('Happy New Year 2027! Switched to the festive theme 🎉', 5500);
+      playBlip({ stepIndex: 2, type: 'prompt' }, false);
+      // Festive burst across visible neurons
+      for (const n of state.nodesMap.values()) {
+        if (Math.random() < 0.45) triggerFlash(n, 1.0, true, false);
+      }
+    }
+  }
+  setInterval(checkNewYear2027, 15000);
+
+  // ---------- GitHub Auto-Update & Release Notifications ----------
+  function notifyNewRelease(res) {
+    const ver = res.latestVersion;
+    if (!ver || state.lastNotifiedVersion === ver) return;
+    state.lastNotifiedVersion = ver;
+    persistPrefs();
+    const label = res.releaseName ? `${res.releaseName}` : `v${ver}`;
+    showToast(`New release out: ${label}! Click ↑ v${ver} to update`, 6000);
+    playBlip({ stepIndex: 3, type: 'prompt' }, false);
+    // Optional native OS/browser notification if permitted in this view
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(`Neural Brain ${label}`, { body: res.releaseNotes || 'A new release is available on GitHub.' });
+      }
+    } catch (_e) {}
+  }
+
   async function checkUpdate(force = false) {
     if (!state.hostHasTools) return;
     const statusEl = document.getElementById('updateStatus');
     const verEl = document.getElementById('updateVerLabel');
     const pillEl = document.getElementById('updatePill');
     const applyBtn = document.getElementById('btnApplyUpdate');
-    if (force && statusEl) statusEl.textContent = 'Checking GitHub…';
+    const relBtn = document.getElementById('btnOpenRelease');
+    if (force && statusEl) statusEl.textContent = 'Checking GitHub Releases…';
     try {
       const res = await bridge.callTool('check_update', { force });
       if (!res) return;
       if (verEl) verEl.textContent = `v${res.currentVersion}`;
+      if (res.releaseUrl) state.latestReleaseUrl = res.releaseUrl;
       if (res.error) {
         if (force && statusEl) statusEl.textContent = `Could not reach GitHub: ${res.error}`;
         return;
@@ -2927,20 +3042,33 @@
           pillEl.classList.add('show');
         }
         if (statusEl) {
+          const notes = res.releaseNotes ? ` — ${escapeHtml(res.releaseNotes)}` : '';
           statusEl.innerHTML = res.isGitRepo
-            ? `New version <b style="color:#38bdf8">v${escapeHtml(res.latestVersion)}</b> available (run <code>git pull</code> in your repo).`
-            : `New version <b style="color:#38bdf8">v${escapeHtml(res.latestVersion)}</b> available!`;
+            ? `New release <b style="color:#38bdf8">v${escapeHtml(res.latestVersion)}</b> is out (run <code>git pull</code>).${notes}`
+            : `New release <b style="color:#38bdf8">v${escapeHtml(res.latestVersion)}</b> is out!${notes}`;
         }
         if (applyBtn) applyBtn.style.display = res.isGitRepo ? 'none' : 'inline-flex';
+        if (relBtn) relBtn.style.display = 'inline-flex';
+        notifyNewRelease(res);
       } else {
         if (pillEl) pillEl.classList.remove('show');
         if (applyBtn) applyBtn.style.display = 'none';
+        if (relBtn) relBtn.style.display = 'none';
         if (statusEl) statusEl.textContent = `Up to date (v${res.currentVersion}).`;
       }
     } catch (_err) {
       if (force && statusEl) statusEl.textContent = 'Update check failed.';
     }
   }
+  setInterval(() => { if (state.autoUpdateCheck && state.hostHasTools) checkUpdate(false); }, 3600000);
+
+  document.getElementById('btnOpenRelease').onclick = async () => {
+    const url = state.latestReleaseUrl || 'https://github.com/Y0usifl9/Neural-Brain/releases';
+    if (state.hostConnected) {
+      try { await bridge.request('ui/open-link', { url }); return; } catch (_e) {}
+    }
+    window.open(url, '_blank', 'noopener');
+  };
 
   document.getElementById('updatePill').onclick = (e) => {
     e.stopPropagation();
@@ -3766,6 +3894,29 @@
       }
     }
 
+    // Subtle festive gold & confetti sparkles when New Year 2027 theme is active
+    if (state.theme === 'newyear') {
+      for (let i = 0; i < confetti.length; i++) {
+        const cf = confetti[i];
+        cf.y += cf.vy * dt;
+        cf.x += Math.sin(state.time * 0.9 + cf.phase) * cf.drift * dt * 10;
+        if (cf.y > 1.04) { cf.y = -0.04; cf.x = Math.random(); }
+        if (cf.x < -0.04) cf.x = 1.04;
+        if (cf.x > 1.04) cf.x = -0.04;
+        const cx = cf.x * vw, cy = cf.y * vh;
+        const tw = 0.35 + 0.55 * Math.abs(Math.sin(state.time * 2.4 + cf.phase));
+        ctx.globalAlpha = tw;
+        ctx.fillStyle = cf.color;
+        if (isPixel) ctx.fillRect(snapPx(cx), snapPx(cy), px, px);
+        else {
+          ctx.beginPath();
+          ctx.arc(cx, cy, cf.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
     // Hairline 3D equator ring for spatial orientation
     ctx.save();
     ctx.strokeStyle = th.ring;
@@ -4283,6 +4434,7 @@
     const saved = localStorage.getItem('neural_brain_prefs');
     if (saved) applyLoadedPrefs(JSON.parse(saved));
   } catch (_e) {}
+  checkNewYear2027();
   requestAnimationFrame(render);
   bridge.init();
 })();

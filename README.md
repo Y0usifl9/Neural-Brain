@@ -9,7 +9,7 @@
 Watch Gemini's live reasoning stream, tool calls, subagent trees, touched files, backtrack loops, cache efficiency, estimated cost, and all-time local token usage light up as a clean 3D brain—or retro 8-bit pixel connectome.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
-[![Version](https://img.shields.io/badge/Version-2.3.0-38bdf8?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-2.5.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/Y0usifl9/Neural-Brain/total?style=flat-square&color=34d399)](https://github.com/Y0usifl9/Neural-Brain/releases)
@@ -35,7 +35,7 @@ Watch Gemini's live reasoning stream, tool calls, subagent trees, touched files,
 - **Crisp & Retro Pixel Modes** — Sculpted scientific shapes (dendrite somas for thoughts, hex prompts, beveled tool chips, hollow diamond files, ring concepts, orbital subagents) plus a toggleable **`Pixel: On / Off`** 8-bit connectome with Bresenham lines, pixel sprites, square flash rings, and CRT scanlines.
 - **3D Orbit ↔ 2D Tree Layout (`T`)** — Switch smoothly between an interactive 3D connectome and a flat top-down layered DAG when debugging tangled tool chains.
 - **Signal-Absorption Flashes & Cinematic Follow (`F`)** — Every arriving spark and incoming data update flashes the target neuron with a sharp rim flare and expanding shockwave ring. Follow mode glides the camera toward newly firing steps automatically.
-- **5 Live Themes + Custom Accent** — Choose **Obsidian**, **Cyber**, **Solar**, **Arctic**, or **Daylight** from the dropdown menu, or pick any custom accent color (persisted locally).
+- **6 Live Themes + Custom Accent** — Choose **Obsidian**, **Cyber**, **Solar**, **Arctic**, **New Year 2027** (auto-switches at midnight 2027 with festive sparkles!), or **Daylight** from the dropdown menu, or pick any custom accent color.
 - **Galaxy View (`G`), Age-Fade (`A`), & Zen Mode (`H`)** — Orbit multiple recent chats linked by shared files/concepts, cool older steps with age-fade, or hide all HUD chrome for clean screenshots/GIFs.
 
 ### Debugging, Cost & Analytics
@@ -66,7 +66,22 @@ agy plugin install https://github.com/Y0usifl9/Neural-Brain
 git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/neural-brain
 ```
 
-> **Python path tip:** If Antigravity cannot find `python3` (common on minimal macOS GUI `PATH`s or Windows where Python is named `python`), replace `"command": "python3"` in `mcp_config.json` with the full path from `which python3` (or `where python` on Windows).
+### Windows 11 / `python3` not found fix
+Windows 11 ships a Microsoft Store `python3` stub that blocks `mcp_config.json` even when Python is already installed. Run this once to point `mcp_config.json` at your real Python binary automatically:
+
+```powershell
+py -3 "$env:USERPROFILE\.gemini\config\plugins\neural-brain\server\neural_mcp.py" --fix-config
+```
+
+*(macOS/Linux GUI users with a minimal `PATH` can run `python3 ~/.gemini/config/plugins/neural-brain/server/neural_mcp.py --fix-config`.)*
+
+### Using with `antigravity-cli` (Live Browser Mode)
+Since `antigravity-cli` runs in a terminal without a GUI side pane, launch Neural Brain in your browser watching your live `antigravity-cli` transcripts:
+
+```bash
+python ~/.gemini/config/plugins/neural-brain/server/neural_mcp.py --web
+```
+*(Or `py -3 ... --web` on Windows 11. Opens `http://127.0.0.1:8765` locally.)*
 
 ## Usage
 
@@ -99,6 +114,7 @@ git clone https://github.com/Y0usifl9/Neural-Brain.git ~/.gemini/config/plugins/
 | **Cyber** | Neon emerald & lime matrix |
 | **Solar** | Warm amber, coral & gold |
 | **Arctic** | Crisp icy cyan & glacier blue |
+| **New Year 2027** | Champagne gold, midnight navy & festive confetti (auto-switches Jan 1, 2027) |
 | **Daylight** | Clean light-lab theme |
 
 ## Project Structure
