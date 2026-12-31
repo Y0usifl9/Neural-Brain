@@ -75,7 +75,7 @@ def save_prefs(prefs: dict[str, Any]) -> dict[str, Any]:
         "theme", "customAccent", "pixelMode", "showLabels", "heatmap",
         "soundOn", "autoOrbit", "showTicker", "costRates", "notes", "autoUpdateCheck",
         "installTelemetryChoice", "installPingSent", "alertsOn", "alertCostUsd",
-        "newYear2027Switched", "lastNotifiedVersion",
+        "newYear2027Switched", "lastNotifiedVersion", "budgetUsd", "cleanMode", "showFolders",
     }
     clean = {k: prefs[k] for k in allowed if k in prefs}
     path = _prefs_file()
@@ -450,6 +450,8 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
     file_tokens: dict[str, int] = collections.defaultdict(int)
     file_write_counts: dict[str, int] = collections.defaultdict(int)
     file_read_counts: dict[str, int] = collections.defaultdict(int)
+    file_added: dict[str, int] = collections.defaultdict(int)
+    file_removed: dict[str, int] = collections.defaultdict(int)
     tool_error_names: dict[str, int] = collections.defaultdict(int)
     concept_links: dict[str, list[tuple[str, int]]] = collections.defaultdict(list)
     thought_ids: list[str] = []
@@ -643,6 +645,28 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
                     norm_base = raw_path_arg.replace("\\", "/").rsplit("/", 1)[-1]
                     file_full_paths.setdefault(norm_base, raw_path_arg)
                     file_full_paths.setdefault(tc_files[0], raw_path_arg)
+                # Track approximate +lines / -lines churn for edit_file and write_file
+                if tname == "edit_file" and tc_files:
+                    add_n = 0
+                    rem_n = 0
+                    edits_list = targs.get("Edits") if isinstance(targs.get("Edits"), list) else []
+                    if edits_list:
+                        for ed in edits_list:
+                            if isinstance(ed, dict):
+                                rem_n += str(ed.get("Target") or "").count("\n") + (1 if ed.get("Target") else 0)
+                                add_n += str(ed.get("Replacement") or "").count("\n") + (1 if ed.get("Replacement") else 0)
+                    else:
+                        tgt = str(targs.get("Target") or "")
+                        rep = str(targs.get("Replacement") or "")
+                        if tgt or rep:
+                            rem_n += tgt.count("\n") + (1 if tgt else 0)
+                            add_n += rep.count("\n") + (1 if rep else 0)
+                    file_added[tc_files[0]] += add_n
+                    file_removed[tc_files[0]] += rem_n
+                elif tname == "write_file" and tc_files:
+                    content_str = str(targs.get("Content") or "")
+                    if content_str:
+                        file_added[tc_files[0]] += content_str.count("\n") + 1
                 for fp in tc_files:
                     file_links[fp].append((tid, step_idx))
                     turn_files.add(fp)
@@ -729,6 +753,16 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
         writes = file_write_counts.get(label, 0)
         reads = file_read_counts.get(label, 0)
         burn = file_tokens.get(label, 0)
+        l_add = file_added.get(label, 0)
+        l_rem = file_removed.get(label, 0)
+        fpath_val = file_full_paths.get(label) or file_full_paths.get(os.path.basename(label)) or ""
+        folder_name = ""
+        if fpath_val:
+            parts = [seg for seg in fpath_val.replace("\\", "/").split("/") if seg]
+            if len(parts) >= 2:
+                folder_name = parts[-2]
+        elif "/" in label:
+            folder_name = label.rsplit("/", 1)[0]
         is_backtrack = writes >= 3 or reads >= 4 or (writes >= 2 and reads >= 2)
         nodes[fid] = {
             "id": fid,
@@ -743,11 +777,14 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "count": count,
             "writeCount": writes,
             "readCount": reads,
+            "linesAdded": l_add,
+            "linesRemoved": l_rem,
+            "folder": folder_name,
             "tokensBurned": burn,
             "backtrack": is_backtrack,
-            "fullPath": file_full_paths.get(label) or file_full_paths.get(os.path.basename(label)) or "",
+            "fullPath": fpath_val,
             "layer": 3,
-            "preview": f"Referenced across {count} step{'s' if count != 1 else ''} · {writes} edits · {reads} reads" + (f" · ~{burn:,} tok" if burn else ""),
+            "preview": f"Referenced across {count} step{'s' if count != 1 else ''} · {writes} edits · {reads} reads" + (f" · +{l_add}/-{l_rem}" if (l_add or l_rem) else "") + (f" · ~{burn:,} tok" if burn else ""),
             "fullAvailable": False,
         }
         for nid, si in unique_refs:
@@ -857,6 +894,8 @@ def build_graph(path: str, conv_id: str, max_steps: int = 120) -> dict[str, Any]
             "label": n["label"],
             "tokens": n.get("tokensBurned", 0),
             "count": n.get("count", 0),
+            "linesAdded": n.get("linesAdded", 0),
+            "linesRemoved": n.get("linesRemoved", 0),
             "backtrack": bool(n.get("backtrack")),
         }
         for n in sorted(
@@ -1466,7 +1505,7 @@ def save_export_file(filename: str, content: str, is_base64: bool = False) -> di
     try:
         safe_name = os.path.basename(str(filename or "neural-brain-export.png"))
         safe_name = re.sub(r"[^A-Za-z0-9._-]+", "-", safe_name).strip(".-") or "neural-brain-export"
-        if not safe_name.lower().endswith((".png", ".json", ".md")):
+        if not safe_name.lower().endswith((".png", ".json", ".md", ".html")):
             safe_name += ".png" if is_base64 else ".json"
         if is_base64:
             if content.startswith("data:") and "," in content:
@@ -1975,7 +2014,7 @@ def _handle_request(req: dict[str, Any], extra_roots: list[str] | None = None) -
                     },
                     "serverInfo": {
                         "name": "neural-brain",
-                        "version": "2.5.0",
+                        "version": "3.0.0",
                     },
                 },
             }

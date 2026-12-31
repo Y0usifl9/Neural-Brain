@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.0
+- **Cleaner, calmer minimal UI**: Streamlined top bar (`Pixel · Names · ⌘K · ⋯`), hides `cache` pill unless actively running, and turns **Clean Mode (`C`)** on by default to filter out meta noise (`update_steps`, `update_focus`).
+- **Command Palette (`Cmd/Ctrl + K`)**: Jump instantly to any neuron, file, conversation, theme, export, or action.
+- **Standalone Shareable Replay HTML (`⋯ → Tools → ▷ Replay HTML`)**: Exports a single self-contained `.html` 3D brain replay anyone can open in any browser without installing Antigravity.
+- **Thinking Keyword Pulses**: Incoming thought nodes trace and flash existing File/Concept neurons mentioned in their reasoning text.
+- **File-Diff Line Churn (`+lines / -lines`)**: Tracks approximate additions/deletions per file across `edit_file` and `write_file` calls.
+- **Folder Grouping Hulls (`Folders`)**: Subtle dashed hulls group files sharing a parent directory.
+- **Daily `$` Budget Goal Bar**: Editable daily spend goal inside **`⋯ → Stats`** with emerald→amber→rose progress indicator.
+- **Idle "Sleep" Dim**: Gently calms dormant nodes when no run is active so live wake-ups pop immediately.
+
+## 2.5.1
+- **Truthful activity flashes**: Removed idle ambient sparks when a conversation isn't running—axon flashes now fire strictly along active thinking/tool-call pathways (scaled by real thought token output), on hover inspection, and during timeline replay.
+
 ## 2.5.0
 - **Festive New Year 2027 theme (`New Year 2027`)**: Champagne gold, midnight navy, ruby/emerald accents, and gentle drifting sparkle confetti in both Crisp and Pixel modes.
 - **Automatic midnight 2027 switch**: Automatically switches once when your local clock enters New Year's week (`Jan 1–7, 2027`), celebrates with a flash burst + toast, and remembers if you manually switch back.

@@ -9,7 +9,7 @@
 Watch Gemini's live reasoning stream, tool calls, subagent trees, touched files, backtrack loops, cache efficiency, estimated cost, and all-time local token usage light up as a clean 3D brain—or retro 8-bit pixel connectome.
 
 [![Live Website](https://img.shields.io/badge/Website-Live%20Demo-c084fc?style=flat-square)](https://y0usifl9.github.io/Neural-Brain/)
-[![Version](https://img.shields.io/badge/Version-2.5.0-38bdf8?style=flat-square)](./CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-3.0.0-38bdf8?style=flat-square)](./CHANGELOG.md)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-34d399?style=flat-square)](./server/neural_mcp.py)
 [![License: MIT](https://img.shields.io/badge/License-MIT-818cf8?style=flat-square)](./LICENSE)
 [![Downloads](https://img.shields.io/github/downloads/Y0usifl9/Neural-Brain/total?style=flat-square&color=34d399)](https://github.com/Y0usifl9/Neural-Brain/releases)
@@ -47,7 +47,9 @@ Watch Gemini's live reasoning stream, tool calls, subagent trees, touched files,
 - **Expandable Subagent Trees & Open File in Side Pane** — Expand spawned subagent transcripts right inside the 3D graph, and click **`Open in Side Pane ↗`** on any File hub to open it directly in Antigravity.
 
 ### Exports, Audio & Updates
-- **Exports saved to `~/Downloads/`** — One-click **1200×630 Shareable Summary Card PNG**, **3D Snapshot PNG**, **Graph JSON**, and PR-ready **Markdown Session Report (`.md`)**.
+- **Command Palette (`⌘K`) & Clean Mode (`C`)** — Jump instantly to any neuron, file, chat, theme, or export, and hide meta noise (`update_steps`, `update_focus`) by default.
+- **Exports saved to `~/Downloads/`** — One-click **Standalone Replay `.html`**, **1200×630 Summary Card PNG**, **3D Snapshot PNG**, **Graph JSON**, and PR-ready **Markdown Session Report (`.md`)**.
+- **Folder Hulls, Line Churn (`+lines/-lines`), & Daily `$` Budget Bar** — Groups files by parent directory, estimates edit churn per file, and tracks today's spend against a custom goal.
 - **Layered Web Audio Synth** — Opt-in (muted by default) soft glass chimes, marimba taps, harmonic pings, and cozy 8-bit micro-arpeggios in Pixel Mode.
 - **GitHub Auto-Updates** — Optional hourly version check against `plugin.json` (toggleable **`Auto: On / Off`**) with safe one-click **`Update Now`** that preserves customized `mcp_config.json` Python paths.
 - **Strictly Opt-In Anonymous Install Count** — Default **OFF**; asks once on first launch and sends a single zero-ID `+1` ping only if you tap **Yes, count me**.
@@ -95,6 +97,8 @@ python ~/.gemini/config/plugins/neural-brain/server/neural_mcp.py --web
 | --- | --- |
 | Drag / Shift-drag / Scroll | Orbit 3D / Pan / Zoom |
 | Click neuron / Double-click bg | Inspect neuron / Reset camera |
+| `⌘K` / `Ctrl+K` | Open **Command Palette** |
+| `C` | Toggle **Clean Mode** (hide meta steps) |
 | `Space` | Play / pause Timeline Replay |
 | `P` | Toggle **Pixel Mode** |
 | `N` | Show / hide neuron names |

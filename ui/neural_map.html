@@ -100,14 +100,14 @@
     font-family: var(--mono);
   }
 
-  /* SLIM TOP BAR */
+  /* MINIMAL TOP BAR */
   .topbar {
     position: fixed;
-    top: 8px; left: 8px; right: 8px;
+    top: 10px; left: 10px; right: 10px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
     z-index: 20;
     pointer-events: none;
   }
@@ -115,9 +115,76 @@
     pointer-events: auto;
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 8px;
+    gap: 7px;
+    padding: 5px 10px;
     border-radius: 999px;
+  }
+  /* Command Palette (Cmd+K) */
+  .cmd-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    background: rgba(2, 4, 12, 0.58);
+    backdrop-filter: blur(8px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 12vh 16px 16px;
+  }
+  .cmd-backdrop.open { display: flex; }
+  .cmd-box {
+    width: min(460px, 100%);
+    border-radius: 16px;
+    background: var(--panel-strong);
+    border: 1px solid var(--border-bright);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .cmd-input {
+    border: none;
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    padding: 12px 14px;
+    outline: none;
+  }
+  .cmd-list {
+    max-height: 310px;
+    overflow-y: auto;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .cmd-item {
+    border: none;
+    background: transparent;
+    color: var(--text);
+    border-radius: 9px;
+    padding: 7px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-family: var(--sans);
+    font-size: 11.5px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .cmd-item:hover, .cmd-item.sel {
+    background: rgba(192, 132, 252, 0.16);
+    color: var(--text);
+  }
+  .cmd-tag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-mute);
   }
   .status-dot {
     width: 7px; height: 7px; border-radius: 50%;
@@ -970,10 +1037,10 @@
     <button id="updatePill" class="update-pill" title="New version available on GitHub (click to update)">↑ Update</button>
   </div>
   <div class="actions glass">
-    <button id="btnPixel" class="btn" title="Toggle retro pixelated neuron mode">Pixel: Off</button>
-    <button id="btnNames" class="btn" title="Show or hide neuron names">Names: Off</button>
-    <button id="btnOrbit" class="btn active" title="Toggle auto-orbit">Orbit</button>
-    <button id="btnMenu" class="btn icon" title="Controls, filters & timeline">⋯</button>
+    <button id="btnPixel" class="btn" title="Toggle retro pixelated neuron mode (P)">Pixel</button>
+    <button id="btnNames" class="btn" title="Show or hide neuron names (N)">Names</button>
+    <button id="btnCmdK" class="btn" title="Command palette (Cmd/Ctrl+K)">⌘K</button>
+    <button id="btnMenu" class="btn icon" title="Controls, stats & tools">⋯</button>
   </div>
 </div>
 
@@ -1022,6 +1089,9 @@
     </div>
     <div class="pop-row">
       <button id="btnGalaxy" class="btn" title="View recent chats as a 3D galaxy (G)">Galaxy</button>
+      <button id="btnClean" class="btn active" title="Hide meta/noise steps like update_steps (C)">Clean</button>
+      <button id="btnFolders" class="btn active" title="Show subtle folder grouping hulls">Folders</button>
+      <button id="btnOrbit" class="btn active" title="Toggle 3D auto-orbit">Orbit</button>
       <button id="btnTree2D" class="btn" title="Switch between 3D orbit & flat 2D tree (T)">2D Tree</button>
       <button id="btnFollow" class="btn" title="Smoothly follow newly firing neurons (F)">Follow</button>
       <button id="btnAgeFade" class="btn" title="Cool older steps while newest stay bright (A)">Age</button>
@@ -1070,8 +1140,15 @@
         <div class="ctx-bar"><div id="ctxFill" class="ctx-fill" style="width:0%"></div></div>
         <div class="accent-row" style="margin-top:5px">
           <span>Alert above $</span>
-          <input id="alertCostInput" type="number" step="0.5" min="0" value="5" style="width:52px;background:rgba(148,163,184,0.09);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:10px;padding:2px 5px;font-family:var(--mono)" />
+          <input id="alertCostInput" type="number" step="0.5" min="0" value="5" style="width:48px;background:rgba(148,163,184,0.09);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:10px;padding:2px 5px;font-family:var(--mono)" />
+          <span style="margin-left:auto">Daily $ goal</span>
+          <input id="budgetInput" type="number" step="1" min="0" value="10" style="width:48px;background:rgba(148,163,184,0.09);border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:10px;padding:2px 5px;font-family:var(--mono)" />
         </div>
+        <div class="pop-label" style="margin:6px 0 0">
+          <span>Today's Budget</span>
+          <span id="budgetLabel">—</span>
+        </div>
+        <div class="ctx-bar"><div id="budgetFill" class="ctx-fill" style="width:0%;background:#34d399"></div></div>
       </div>
       <svg id="tokChart" class="tok-chart" viewBox="0 0 220 36" preserveAspectRatio="none" aria-label="Daily token usage chart"></svg>
       <div id="modelSection" style="display:none;margin-top:7px;padding-top:6px;border-top:1px solid var(--border)">
@@ -1107,17 +1184,21 @@
         <span class="t">{} Graph JSON</span>
         <span class="d">Export raw nodes &amp; stats</span>
       </button>
+      <button id="btnExportHtml" class="tool-card-btn">
+        <span class="t">▷ Replay HTML</span>
+        <span class="d">Shareable standalone file</span>
+      </button>
       <button id="btnExportMd" class="tool-card-btn">
-        <span class="t">📝 MD Report</span>
+        <span class="t">MD Report</span>
         <span class="d">Save session summary .md</span>
       </button>
       <button id="btnOpenDigest" class="tool-card-btn">
         <span class="t">⚑ Failure Digest</span>
         <span class="d">Errors, loops &amp; notes</span>
       </button>
-      <button id="btnOpenKeys" class="tool-card-btn" style="grid-column:span 2">
-        <span class="t">? Keyboard Shortcuts</span>
-        <span class="d">Quick keys (Space, P, N, T, F, G, L, E, A, H, R)</span>
+      <button id="btnOpenKeys" class="tool-card-btn">
+        <span class="t">? Shortcuts</span>
+        <span class="d">Quick keys &amp; ⌘K</span>
       </button>
     </div>
     <div>
@@ -1127,7 +1208,7 @@
     <div class="update-card">
       <div class="pop-label" style="margin:0">
         <span>Updates (GitHub)</span>
-        <span id="updateVerLabel">v2.5.0</span>
+        <span id="updateVerLabel">v3.0.0</span>
       </div>
       <div id="updateStatus" class="update-status">Checks GitHub Releases &amp; plugin.json (no user data sent).</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap">
@@ -1176,6 +1257,14 @@
   </div>
 </div>
 
+<!-- Command Palette (Cmd/Ctrl + K) -->
+<div id="cmdBackdrop" class="cmd-backdrop">
+  <div class="cmd-box glass">
+    <input id="cmdInput" class="cmd-input" type="text" placeholder="Jump to neuron, file, chat, theme, or action…" autocomplete="off" />
+    <div id="cmdList" class="cmd-list"></div>
+  </div>
+</div>
+
 <!-- Keyboard Shortcuts Modal -->
 <div id="keysBackdrop" class="modal-backdrop">
   <div class="compare-modal glass" style="width:min(380px,100%)">
@@ -1185,6 +1274,8 @@
     </div>
     <div class="compare-body">
       <div class="kbd-grid">
+        <span class="kbd-key">⌘K / Ctrl+K</span><span>Command palette</span>
+        <span class="kbd-key">C</span><span>Toggle Clean mode (hide meta)</span>
         <span class="kbd-key">Space</span><span>Play / pause replay</span>
         <span class="kbd-key">P</span><span>Toggle Pixel Mode</span>
         <span class="kbd-key">N</span><span>Show / hide neuron names</span>
@@ -1843,6 +1934,9 @@
       autoUpdateCheck: Boolean(state.autoUpdateCheck),
       alertsOn: Boolean(state.alertsOn),
       alertCostUsd: Number(state.alertCostUsd || 5),
+      budgetUsd: Number(state.budgetUsd || 10),
+      cleanMode: Boolean(state.cleanMode),
+      showFolders: Boolean(state.showFolders),
       newYear2027Switched: Boolean(state.newYear2027Switched),
       lastNotifiedVersion: state.lastNotifiedVersion || '',
     };
@@ -1876,6 +1970,19 @@
       state.alertCostUsd = p.alertCostUsd;
       const ac = document.getElementById('alertCostInput');
       if (ac) ac.value = String(p.alertCostUsd);
+    }
+    if (typeof p.budgetUsd === 'number' && p.budgetUsd >= 0) {
+      state.budgetUsd = p.budgetUsd;
+      const bi = document.getElementById('budgetInput');
+      if (bi) bi.value = String(p.budgetUsd);
+    }
+    if (typeof p.cleanMode === 'boolean') {
+      state.cleanMode = p.cleanMode;
+      document.getElementById('btnClean')?.classList.toggle('active', p.cleanMode);
+    }
+    if (typeof p.showFolders === 'boolean') {
+      state.showFolders = p.showFolders;
+      document.getElementById('btnFolders')?.classList.toggle('active', p.showFolders);
     }
     if (typeof p.newYear2027Switched === 'boolean') state.newYear2027Switched = p.newYear2027Switched;
     if (typeof p.lastNotifiedVersion === 'string') state.lastNotifiedVersion = p.lastNotifiedVersion;
@@ -1948,6 +2055,9 @@
     tree2D: false,
     followCam: false,
     ageFade: false,
+    cleanMode: true,
+    showFolders: true,
+    budgetUsd: 10,
     alertsOn: true,
     alertCostUsd: 5,
     alertedIds: new Set(),
@@ -2072,7 +2182,7 @@
       window.addEventListener('message', (ev) => this.onMessage(ev.data));
       try {
         const res = await this.request('ui/initialize', {
-          appInfo: { name: 'Neural Brain', version: '2.5.0' },
+          appInfo: { name: 'Neural Brain', version: '3.0.0' },
           appCapabilities: {},
           protocolVersion: '2026-01-26',
         });
@@ -2307,6 +2417,31 @@
     // Send visible white-hot sparks straight into every neuron that just received info!
     for (const nid of flashedInbound) fireInboundSparks(nid);
 
+    // Keyword-linked pulses: when a new thought arrives, flash mentioned files/concepts in order!
+    if (!doReset) {
+      for (const nid of flashedInbound) {
+        const tn = state.nodesMap.get(nid);
+        if (!tn || tn.type !== 'thought' || !tn.preview) continue;
+        const low = tn.preview.toLowerCase();
+        const hits = [];
+        for (const cand of state.nodesMap.values()) {
+          if (cand.type !== 'file' && cand.type !== 'concept') continue;
+          const lbl = (cand.label || '').toLowerCase();
+          if (lbl.length >= 3) {
+            const pos = low.indexOf(lbl);
+            if (pos >= 0) hits.push({ pos, id: cand.id });
+          }
+        }
+        hits.sort((a, b) => a.pos - b.pos);
+        hits.slice(0, 5).forEach((h, i) => {
+          setTimeout(() => {
+            const target = state.nodesMap.get(h.id);
+            if (target) triggerFlash(target, 0.92, false, false);
+          }, 160 * (i + 1));
+        });
+      }
+    }
+
     // Recompute normalization bounds for Heatmap & collect Timeline Bookmarks (including Pinned Notes!)
     let maxT = 1, maxD = 1;
     const bmMap = new Map();
@@ -2396,18 +2531,31 @@
     document.getElementById('statSynapses').textContent = String(snap.stats?.synapses || 0);
     document.getElementById('statTokens').textContent = fmtNum((snap.stats?.inputTokens || 0) + (snap.stats?.outputTokens || 0));
 
-    // Cache Hit % & Context Meter
+    // Cache Hit % & Context Meter (only show pills in top bar when actively working to stay minimal)
     const elCache = document.getElementById('cachePill');
     const hitPct = snap.stats?.cacheHitPct || 0;
     const ctxTok = snap.stats?.lastContextTokens || 0;
     if (elCache) {
-      if (ctxTok > 0 || hitPct > 0) {
+      if (isLive && (ctxTok > 0 || hitPct > 0)) {
         elCache.style.display = 'inline-flex';
         elCache.textContent = `${Math.round(hitPct)}% hit`;
         elCache.title = `Context: ${fmtNum(ctxTok)} / 1M · Cache hit: ${hitPct}%`;
       } else {
         elCache.style.display = 'none';
       }
+    }
+    // Daily $ Budget bar inside Stats
+    const elBudLbl = document.getElementById('budgetLabel');
+    const elBudFill = document.getElementById('budgetFill');
+    if (elBudLbl && elBudFill) {
+      const daily = snap.allTimeTokens?.daily || [];
+      const todayEntry = daily[daily.length - 1];
+      const todayCost = todayEntry ? estimateCost(todayEntry.input, todayEntry.cache, todayEntry.output) : 0;
+      const goal = Math.max(0.01, Number(state.budgetUsd || 10));
+      const pct = Math.min(100, Math.round((todayCost / goal) * 100));
+      elBudLbl.textContent = `${fmtCost(todayCost)} / $${goal}`;
+      elBudFill.style.width = `${pct}%`;
+      elBudFill.style.background = pct >= 90 ? '#f43f5e' : (pct >= 65 ? '#fbbf24' : '#34d399');
     }
     const elCtxLbl = document.getElementById('ctxLabel');
     const elCtxFill = document.getElementById('ctxFill');
@@ -2562,8 +2710,9 @@
       files.slice(0, 5).map((f) => {
         const pct = Math.max(4, Math.round(((f.tokens || 0) / maxB) * 100));
         const loopTag = f.backtrack ? ' <span style="color:#fbbf24">↺</span>' : '';
+        const churn = (f.linesAdded || f.linesRemoved) ? ` <span style="color:#34d399">+${f.linesAdded || 0}</span><span style="color:#fb7185">/-${f.linesRemoved || 0}</span>` : '';
         const fillCol = f.backtrack ? '#fbbf24' : 'var(--accent)';
-        return `<div class="burn-item"><div class="burn-row"><span>${escapeHtml(f.label)}${loopTag}</span><span>~${fmtNum(f.tokens || 0)}</span></div><div class="burn-bar"><div class="burn-fill" style="width:${pct}%;background:${fillCol}"></div></div></div>`;
+        return `<div class="burn-item"><div class="burn-row"><span>${escapeHtml(f.label)}${loopTag}${churn}</span><span>~${fmtNum(f.tokens || 0)}</span></div><div class="burn-bar"><div class="burn-fill" style="width:${pct}%;background:${fillCol}"></div></div></div>`;
       }).join('');
   }
 
@@ -3379,16 +3528,133 @@
   document.getElementById('btnCloseKeys').onclick = () => keysBackdrop.classList.remove('open');
   keysBackdrop.onclick = (e) => { if (e.target === keysBackdrop) keysBackdrop.classList.remove('open'); };
 
+  document.getElementById('btnClean').onclick = (e) => {
+    state.cleanMode = !state.cleanMode;
+    e.currentTarget.classList.toggle('active', state.cleanMode);
+    persistPrefs();
+  };
+  document.getElementById('btnFolders').onclick = (e) => {
+    state.showFolders = !state.showFolders;
+    e.currentTarget.classList.toggle('active', state.showFolders);
+    persistPrefs();
+  };
+  document.getElementById('budgetInput').oninput = (e) => {
+    state.budgetUsd = Math.max(0, Number(e.target.value) || 0);
+    if (state.snapshot) updateHUD(state.snapshot);
+    persistPrefs();
+  };
+
+  // Standalone Shareable Replay HTML Export
+  document.getElementById('btnExportHtml').onclick = () => {
+    if (!state.snapshot) return;
+    const payload = JSON.stringify({
+      title: state.snapshot.title || 'Neural Brain Replay',
+      nodes: state.snapshot.nodes || [],
+      edges: state.snapshot.edges || [],
+      stats: state.snapshot.stats || {},
+    }).replace(/</g, '\\u003c');
+    const replayHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"/><title>${escapeHtml(state.snapshot.title || 'Neural Brain Replay')}</title><style>*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#050814;color:#eef2ff;font-family:-apple-system,system-ui,sans-serif}canvas{width:100%;height:100%;display:block;cursor:grab}.bar{position:fixed;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;padding:7px 12px;border-radius:999px;background:rgba(12,18,40,.82);border:1px solid rgba(148,163,255,.22);font-size:12px}.top{position:fixed;top:12px;left:12px;padding:6px 12px;border-radius:999px;background:rgba(12,18,40,.82);border:1px solid rgba(148,163,255,.22);font-size:12px;font-weight:600}input[type=range]{flex:1;accent-color:#c084fc}button{border:1px solid rgba(148,163,255,.25);background:transparent;color:#eef2ff;border-radius:999px;padding:3px 9px;cursor:pointer}</style></head><body><div class="top">${escapeHtml(state.snapshot.title || 'Neural Brain Replay')} · <span style="color:#94a3c4">Standalone 3D Replay</span></div><canvas id="c"></canvas><div class="bar"><button id="pl">▶</button><button id="nm">Names</button><input id="sl" type="range" min="0" value="0"/><span id="tm"></span></div><script>const D=${payload};const c=document.getElementById('c'),ctx=c.getContext('2d');let w=0,h=0;function rs(){w=c.width=innerWidth;h=c.height=innerHeight}addEventListener('resize',rs);rs();const C={prompt:'#7df9ff',thought:'#e879f9',tool:'#38bdf8',file:'#34d399',concept:'#818cf8',subagent:'#fb7185'};const nm=new Map();D.nodes.forEach((n,i)=>{const a=i*2.4,r=n.layer===0?20:(n.layer===1?85:175);nm.set(n.id,{...n,x:Math.cos(a)*r,y:(Math.sin(a*1.5)*95),z:Math.sin(a)*r,sx:0,sy:0,sz:0})});const steps=[...new Set(D.nodes.map(n=>n.stepIndex||0))].sort((a,b)=>a-b);const sl=document.getElementById('sl');sl.max=Math.max(0,steps.length-1);let cur=steps.length-1,showN=false,yaw=.5,pit=.2,dist=540,dr=false,lx=0,ly=0,tm=null;sl.value=cur;const upd=()=>{document.getElementById('tm').textContent=(cur+1)+' / '+steps.length};upd();sl.oninput=()=>{cur=+sl.value;upd()};document.getElementById('nm').onclick=()=>{showN=!showN};document.getElementById('pl').onclick=e=>{if(tm){clearInterval(tm);tm=null;e.target.textContent='▶';return}cur=0;sl.value=0;upd();e.target.textContent='❚❚';tm=setInterval(()=>{cur++;if(cur>=steps.length){clearInterval(tm);tm=null;cur=steps.length-1;e.target.textContent='▶'}sl.value=cur;upd()},420)};c.onpointerdown=e=>{dr=true;lx=e.clientX;ly=e.clientY};addEventListener('pointerup',()=>dr=false);addEventListener('pointermove',e=>{if(!dr)return;yaw-=(e.clientX-lx)*.007;pit=Math.max(-1.2,Math.min(1.2,pit+(e.clientY-ly)*.007));lx=e.clientX;ly=e.clientY});c.onwheel=e=>{e.preventDefault();dist=Math.max(200,Math.min(1100,dist*(e.deltaY>0?1.08:.92)))};function pr(x,y,z){const cy=Math.cos(yaw),sy=Math.sin(yaw),rx=x*cy-z*sy,rz1=x*sy+z*cy,cp=Math.cos(pit),sp=Math.sin(pit),ry=y*cp-rz1*sp,rz=y*sp+rz1*cp+dist,s=Math.min(w,h)*.95/Math.max(30,rz);return{x:w/2+rx*s,y:h/2+ry*s,z:rz,s}}function draw(){if(!dr)yaw+=.003;ctx.clearRect(0,0,w,h);const ms=steps[cur]??1e9;for(const n of nm.values()){const p=pr(n.x,n.y,n.z);n.sx=p.x;n.sy=p.y;n.sz=p.z;n.sc=p.s}ctx.strokeStyle='rgba(148,163,255,.22)';for(const e of D.edges){const a=nm.get(e.source),b=nm.get(e.target);if(!a||!b||(a.stepIndex||0)>ms||(b.stepIndex||0)>ms)continue;ctx.beginPath();ctx.moveTo(a.sx,a.sy);ctx.lineTo(b.sx,b.sy);ctx.stroke()}for(const n of [...nm.values()].sort((a,b)=>b.sz-a.sz)){if((n.stepIndex||0)>ms)continue;const col=C[n.type]||'#60a5fa',r=Math.max(3,7*n.sc);ctx.fillStyle='#070c1b';ctx.strokeStyle=col;ctx.lineWidth=1.8;ctx.beginPath();ctx.arc(n.sx,n.sy,r,0,7);ctx.fill();ctx.stroke();if(showN){ctx.font='10px system-ui';ctx.textAlign='center';ctx.fillStyle='#eef2ff';ctx.fillText(n.label,n.sx,n.sy+r+11)}}requestAnimationFrame(draw)}draw();<\\/script></body></html>`;
+    exportFile(`neural-brain-replay-${Date.now()}.html`, replayHtml, false);
+  };
+
+  // Command Palette (Cmd/Ctrl + K)
+  const cmdBackdrop = document.getElementById('cmdBackdrop');
+  const cmdInput = document.getElementById('cmdInput');
+  const cmdList = document.getElementById('cmdList');
+  let cmdItems = [];
+  let cmdSel = 0;
+
+  function buildCmdItems() {
+    const out = [
+      { label: 'Toggle Pixel Mode', tag: 'Action', run: () => document.getElementById('btnPixel').click() },
+      { label: 'Toggle Neuron Names', tag: 'Action', run: () => document.getElementById('btnNames').click() },
+      { label: 'Toggle 3D / 2D Tree Layout', tag: 'Action', run: () => document.getElementById('btnTree2D').click() },
+      { label: 'Toggle Galaxy View', tag: 'Action', run: () => document.getElementById('btnGalaxy').click() },
+      { label: 'Toggle Clean Mode (hide meta)', tag: 'Action', run: () => document.getElementById('btnClean').click() },
+      { label: 'Toggle Folder Hulls', tag: 'Action', run: () => document.getElementById('btnFolders').click() },
+      { label: 'Toggle Cinematic Follow Cam', tag: 'Action', run: () => document.getElementById('btnFollow').click() },
+      { label: 'Toggle Age-Fade Coloring', tag: 'Action', run: () => document.getElementById('btnAgeFade').click() },
+      { label: 'Toggle Heatmap', tag: 'Action', run: () => document.getElementById('btnHeat').click() },
+      { label: 'Toggle Backtrack Loops Filter', tag: 'Action', run: () => document.getElementById('btnLoops').click() },
+      { label: 'Toggle Errors Filter', tag: 'Action', run: () => document.getElementById('btnErrors').click() },
+      { label: 'Toggle Sound Effects', tag: 'Action', run: () => document.getElementById('btnSound').click() },
+      { label: 'Toggle Zen Screenshot Mode', tag: 'Action', run: () => toggleZen() },
+      { label: 'Open Compare Chats', tag: 'Tool', run: () => document.getElementById('btnOpenCompare').click() },
+      { label: 'Open Failure & Notes Digest', tag: 'Tool', run: () => document.getElementById('btnOpenDigest').click() },
+      { label: 'Export Shareable Summary Card PNG', tag: 'Export', run: () => document.getElementById('btnSummaryCard').click() },
+      { label: 'Export Standalone Replay HTML', tag: 'Export', run: () => document.getElementById('btnExportHtml').click() },
+      { label: 'Export Markdown Report (.md)', tag: 'Export', run: () => document.getElementById('btnExportMd').click() },
+      { label: 'Export 3D Snapshot PNG', tag: 'Export', run: () => document.getElementById('btnExportPng').click() },
+      { label: 'Reset 3D Camera', tag: 'View', run: () => document.getElementById('btnReset').click() },
+      { label: 'Check for GitHub Updates', tag: 'Update', run: () => checkUpdate(true) },
+    ];
+    for (const k of THEME_KEYS) {
+      out.push({ label: `Theme: ${THEMES[k].name}`, tag: 'Theme', run: () => applyTheme(k, true) });
+    }
+    for (const c of state.conversations) {
+      out.push({
+        label: c.title || c.id.slice(0, 8),
+        tag: 'Chat',
+        run: () => { state.galaxyMode = false; state.followLatest = false; state.conversationId = c.id; state.mode = 'live'; pollState(); },
+      });
+    }
+    for (const n of state.nodesMap.values()) {
+      out.push({ label: n.label, tag: n.type, run: () => selectNeuron(n.id) });
+    }
+    return out;
+  }
+
+  function renderCmdList() {
+    const q = (cmdInput.value || '').trim().toLowerCase();
+    cmdItems = buildCmdItems().filter((it) => !q || `${it.label} ${it.tag}`.toLowerCase().includes(q)).slice(0, 24);
+    cmdSel = Math.min(cmdSel, Math.max(0, cmdItems.length - 1));
+    cmdList.innerHTML = cmdItems.map((it, i) =>
+      `<button class="cmd-item${i === cmdSel ? ' sel' : ''}" data-ci="${i}"><span>${escapeHtml(it.label)}</span><span class="cmd-tag">${escapeHtml(it.tag)}</span></button>`
+    ).join('');
+    cmdList.querySelectorAll('.cmd-item').forEach((el) => {
+      el.onclick = () => {
+        const idx = Number(el.getAttribute('data-ci'));
+        closeCmd();
+        cmdItems[idx]?.run();
+      };
+    });
+  }
+  function openCmd() {
+    popover.classList.remove('open');
+    cmdBackdrop.classList.add('open');
+    cmdInput.value = '';
+    cmdSel = 0;
+    renderCmdList();
+    setTimeout(() => cmdInput.focus(), 20);
+  }
+  function closeCmd() { cmdBackdrop.classList.remove('open'); }
+  document.getElementById('btnCmdK').onclick = openCmd;
+  cmdBackdrop.onclick = (e) => { if (e.target === cmdBackdrop) closeCmd(); };
+  cmdInput.oninput = () => { cmdSel = 0; renderCmdList(); };
+  cmdInput.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdSel = (cmdSel + 1) % Math.max(1, cmdItems.length); renderCmdList(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); cmdSel = (cmdSel - 1 + Math.max(1, cmdItems.length)) % Math.max(1, cmdItems.length); renderCmdList(); }
+    else if (e.key === 'Enter' && cmdItems[cmdSel]) { e.preventDefault(); const fn = cmdItems[cmdSel].run; closeCmd(); fn(); }
+    else if (e.key === 'Escape') closeCmd();
+  };
+
   document.getElementById('btnZen').onclick = () => toggleZen(true);
   document.getElementById('btnExitZen').onclick = () => toggleZen(false);
   window.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (cmdBackdrop.classList.contains('open')) closeCmd(); else openCmd();
+      return;
+    }
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
     if (e.key === 'Escape') {
-      if (keysBackdrop.classList.contains('open')) keysBackdrop.classList.remove('open');
+      if (cmdBackdrop.classList.contains('open')) closeCmd();
+      else if (keysBackdrop.classList.contains('open')) keysBackdrop.classList.remove('open');
       else if (digestBackdrop.classList.contains('open')) digestBackdrop.classList.remove('open');
       else if (cmpBackdrop.classList.contains('open')) cmpBackdrop.classList.remove('open');
       else if (state.zenMode) toggleZen(false);
     } else if (e.key === '?') keysBackdrop.classList.toggle('open');
+    else if (e.key === 'c' || e.key === 'C') document.getElementById('btnClean').click();
     else if (e.key === 'h' || e.key === 'H') toggleZen();
     else if (e.key === 'p' || e.key === 'P') document.getElementById('btnPixel').click();
     else if (e.key === 'n' || e.key === 'N') document.getElementById('btnNames').click();
@@ -3631,7 +3897,16 @@
       return;
     }
     const hit = pickNode(mx, my);
+    const prevHover = state.hoverId;
     state.hoverId = hit ? hit.id : null;
+    if (hit && hit.id !== prevHover && state.snapshot?.mode === 'live' && !state.snapshot?.stats?.isRunning) {
+      // Tactile 1-hop pulse when inspecting an idle brain
+      for (const e of state.edgesList) {
+        if (e.source === hit.id && state.pulses.length < 18) {
+          state.pulses.push({ e, t: 0, speed: 1.4, color: nodeColor(hit), hot: false });
+        }
+      }
+    }
     canvas.style.cursor = hit ? 'pointer' : 'grab';
     if (hit) {
       const c = nodeColor(hit);
@@ -3774,26 +4049,38 @@
     return { x: vw * 0.5 + rx * scale, y: vh * 0.5 + ry * scale, z: rz, scale, behind: false };
   }
 
-  // ---------- Action Potentials that FLASH neurons on arrival ----------
+  // ---------- Action Potentials: ONLY fire during real active thinking / tool calls ----------
   function spawnPulses(dt) {
+    const isDemo = state.snapshot?.mode === 'demo';
+    const isActiveLive = Boolean(state.snapshot?.mode === 'live' && state.snapshot?.stats?.isRunning);
     const maxPulses = 42;
-    if (state.pulses.length < maxPulses && state.edgesList.length) {
+
+    if (state.pulses.length < maxPulses && state.edgesList.length && (isActiveLive || isDemo)) {
       for (let k = 0; k < 2; k++) {
         if (state.pulses.length >= maxPulses) break;
-        const e = state.edgesList[(Math.random() * state.edgesList.length) | 0];
+        // Strictly restrict live sparks to edges connected to currently firing/active steps
+        const candidates = state.edgesList.filter((e) => {
+          const a = state.nodesMap.get(e.source);
+          const b = state.nodesMap.get(e.target);
+          if (!a || !b || !a.visible || !b.visible) return false;
+          if (isDemo) return Boolean(e.active || a.firing || b.firing);
+          return Boolean(e.active || a.firing || b.firing);
+        });
+        if (!candidates.length) break;
+        const e = candidates[(Math.random() * candidates.length) | 0];
         const a = state.nodesMap.get(e.source);
-        const b = state.nodesMap.get(e.target);
-        if (!a || !b || !a.visible || !b.visible) continue;
-        const hot = Boolean(e.active || a.firing || b.firing);
-        if (Math.random() < (hot ? 0.65 : 0.08)) {
+        if (!a) continue;
+        // Scale spark speed/intensity with actual thought token weight
+        const tokBoost = a.type === 'thought' ? Math.min(0.6, (a.tokens?.out || 0) / 2500) : 0;
+        if (Math.random() < 0.42 + tokBoost * 0.35) {
           state.pulses.push({
             e,
             t: 0,
-            speed: hot ? 1.15 + Math.random() * 0.55 : 0.42 + Math.random() * 0.25,
-            color: hot ? '#ffffff' : nodeColor(a),
-            hot,
+            speed: 1.05 + tokBoost + Math.random() * 0.45,
+            color: '#ffffff',
+            hot: true,
           });
-          if (hot) triggerFlash(a, 0.72, false);
+          triggerFlash(a, 0.55 + tokBoost * 0.4, false);
         }
       }
     }
@@ -3801,7 +4088,7 @@
       const p = state.pulses[i];
       p.t += dt * p.speed;
       if (p.t >= 1) {
-        // Every arriving spark flashes the neuron that absorbed its info!
+        // Every arriving real-thinking spark flashes the neuron that absorbed it
         const dst = state.nodesMap.get(p.e.target);
         if (dst) triggerFlash(dst, p.hot ? 1.0 : 0.72, p.hot, p.hot);
         state.pulses.splice(i, 1);
@@ -4000,10 +4287,13 @@
     }
     for (const n of state.nodesMap.values()) {
       const subHidden = Boolean(n.parentSubagent && (!state.expandSubTrees || state.collapsedSubs.has(n.parentSubagent)));
-      const stepOk = (n.stepIndex ?? 0) <= state.maxVisibleStep && !subHidden;
+      const metaHidden = Boolean(state.cleanMode && n.category === 'meta');
+      const stepOk = (n.stepIndex ?? 0) <= state.maxVisibleStep && !subHidden && !metaHidden;
       const filterOk = state.activeFilter === 'all' || n.type === state.activeFilter;
       n.visible = stepOk;
       n.dimmed = !filterOk || (focusId && !egoSet.has(n.id));
+      // Idle "Sleep" calm dim when live conversation is idle (no active running steps)
+      n.idleSleep = Boolean(state.snapshot?.mode === 'live' && !state.snapshot?.stats?.isRunning && !focusId && !scrubbing && !state.errorsOnly && !state.loopsOnly);
       if (state.errorsOnly && !bottleneckSet.has(n.id)) n.dimmed = true;
       if (state.loopsOnly && !loopSet.has(n.id)) n.dimmed = true;
       if (scrubbing && !trailSet.has(n.id)) n.dimmed = true;
@@ -4062,6 +4352,41 @@
         ctx.fillRect(x - r, y + i, size, size);
         ctx.fillRect(x + r, y + i, size, size);
       }
+    }
+
+    // Subtle folder grouping hulls for File Hubs sharing a parent folder
+    if (state.showFolders && !isPixel) {
+      const folderGroups = new Map();
+      for (const n of projectedNodes) {
+        if (n.type !== 'file' || !n.folder) continue;
+        if (!folderGroups.has(n.folder)) folderGroups.set(n.folder, []);
+        folderGroups.get(n.folder).push(n);
+      }
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1;
+      for (const [fname, list] of folderGroups.entries()) {
+        if (list.length < 2) continue;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const f of list) {
+          minX = Math.min(minX, f.sx - f.sr - 14);
+          minY = Math.min(minY, f.sy - f.sr - 14);
+          maxX = Math.max(maxX, f.sx + f.sr + 14);
+          maxY = Math.max(maxY, f.sy + f.sr + 14);
+        }
+        ctx.strokeStyle = isDark ? 'rgba(52,211,153,0.18)' : 'rgba(5,150,105,0.22)';
+        ctx.fillStyle = isDark ? 'rgba(52,211,153,0.03)' : 'rgba(5,150,105,0.03)';
+        ctx.beginPath();
+        ctx.roundRect(minX, minY, maxX - minX, maxY - minY, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isDark ? 'rgba(110,231,183,0.55)' : 'rgba(5,150,105,0.7)';
+        ctx.font = `600 9.5px ${getComputedStyle(document.body).fontFamily}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(fname + '/', minX + 9, minY - 4);
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
     }
 
     // Synapses (clean hairline curves, OR chunky stair-stepped Bresenham pixel lines)
@@ -4243,7 +4568,7 @@
       const isSelected = n.id === state.selectedId;
       const isHover = n.id === state.hoverId;
       const fl = n.flash || 0;
-      const alpha = n.dimmed ? 0.16 : 1.0;
+      const alpha = n.dimmed ? 0.16 : (n.idleSleep ? 0.62 : 1.0);
 
       ctx.save();
       ctx.globalAlpha = alpha;
